@@ -1533,7 +1533,8 @@ void BotPopulationManager::DrainLedWorldBotReleases()
     for (uint64 const id : ids)
     {
         Player* bot = ObjectAccessor::FindConnectedPlayer(ObjectGuid::Create<HighGuid::Player>(id));
-        if (!bot || !bot->IsInWorld() || bot->InBattleground() || bot->InArena())
+        if (!bot || !bot->IsInWorld() || bot->InBattleground() || bot->InArena() ||
+            Services::Owners().GetOwner(id).account_id != 0 || Pool::IsScenarioBot(id))
             continue;
         if (Group* g = bot->GetGroup())
         {
@@ -1545,6 +1546,17 @@ void BotPopulationManager::DrainLedWorldBotReleases()
                 continue;       // a player has it again (invited in the same moment), or it is not an ordinary group: leave it
             g->RemoveMember(bot->GetGUID());
         }
+        // A follow generator can keep tracking the former leader after the group reference is gone.
+        if (BotAI* ai = Services::Registry().ai(id))
+        {
+            ai->exit_manual();
+            ai->set_owner_follow_order(false);
+        }
+        ::Playerbot::API api(bot);
+        MotionMaster* motion = bot->GetMotionMaster();
+        if (motion->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+            api.stop_movement();
+        motion->Remove(FOLLOW_MOTION_TYPE);
         // Quests of the time with the player: a finished one is handed in at the giver beside the bot, once; anything else is dropped, so
         // no quest rule has a reason to send the bot walking after it.
         std::vector<uint32> done, open;
@@ -1553,7 +1565,6 @@ void BotPopulationManager::DrainLedWorldBotReleases()
             if (qs.Status == QUEST_STATUS_COMPLETE) done.push_back(qid);
             else if (qs.Status == QUEST_STATUS_INCOMPLETE || qs.Status == QUEST_STATUS_FAILED) open.push_back(qid);
         }
-        ::Playerbot::API api(bot);
         uint32 handed = 0, dropped = 0;
         if (!done.empty())
         {
@@ -1588,8 +1599,10 @@ void BotPopulationManager::DrainCompanionReleases()
 {
     if (pending_releases_.empty())
         return;
-    std::vector<uint64> const ids = std::move(pending_releases_);
+    std::vector<uint64> ids = std::move(pending_releases_);
     pending_releases_.clear();
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
     for (uint64 const id : ids)
     {
         ObjectGuid const guid = ObjectGuid::Create<HighGuid::Player>(id);

@@ -4328,6 +4328,37 @@ void Module::OnItemLooted(Player* p, uint32 item_id)
     BotChatter::OnItemLooted(p, item_id);
 }
 
+void Module::OnGroupDisband(Group* group)
+{
+    if (!initialized_ || !group || group->isBGGroup() || group->isBFGroup() || group->isLFGGroup())
+        return;
+
+    std::unordered_set<uint32> human_accounts;
+    std::vector<BotId> bots;
+    for (GroupReference const& ref : group->GetMembers())
+    {
+        Player const* member = ref.GetSource();
+        WorldSession const* session = member ? member->GetSession() : nullptr;
+        if (!session || session->PlayerLogout())
+            continue;
+        if (!session->IsBot())
+            human_accounts.insert(session->GetAccountId());
+        else if (BotId const id = member->GetGUID().GetCounter(); Services::Registry().has(id) && !Pool::IsScenarioBot(id))
+            bots.push_back(id);
+    }
+    if (human_accounts.empty())
+        return;
+
+    // Disband still owns its member list here. Let the population tick release bots after the core unlinks them.
+    for (BotId const id : bots)
+    {
+        uint32 const account = Services::Owners().GetOwner(id).account_id;
+        if (account == 0)
+            Services::Population().QueueLedWorldBotRelease(id);
+        else if (human_accounts.contains(account))
+            Services::Population().QueueCompanionRelease(id);
+    }
+}
 void Module::OnGroupMemberRemoved(Group* group, ObjectGuid member, uint8 method, ObjectGuid kicker)
 {
     // An owned companion the owner removes from the group (or that leaves it) keeps following its owner for as long as the owner binding
