@@ -468,4 +468,9 @@ private:
     uint32 next_worker_slot_ = 0;
 };
 
+// Answers a headless bot's pending teleport (near or far) the way a client does, with the ack. The world update drives it for every
+// registered bot; the scenario runner drives it for its stand-in, which it takes off the registry to play like a player.
+// World thread only.
+void DriveTeleportAck(Player* p);
+
 } // namespace Playerbot::V2

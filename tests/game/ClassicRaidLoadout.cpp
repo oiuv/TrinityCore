@@ -42,6 +42,22 @@ TEST_CASE("Every role has a chest and a main wish, and no slot is wished twice",
             }
 }
 
+TEST_CASE("Hand enchants name the item they go on", "[ClassicRaidLoadout]")
+{
+    CHECK(HandItemOfEnchant("Enchant Shield - Greater Stamina") == HandItem::Shield);
+    CHECK(HandItemOfEnchant("Enchant Off Hand - Wisdom") == HandItem::Held);
+    CHECK(HandItemOfEnchant("@274393") == HandItem::Held);
+    CHECK(HandItemOfEnchant("Enchant Weapon - Crusader") == HandItem::Weapon);
+    CHECK(HandItemOfEnchant("Enchant 2H Weapon - Agility") == HandItem::Weapon);
+    // The healer's one off-hand wish covers a held item and a shield.
+    std::string_view off;
+    for (EnchantWish const& e : WishesFor(Role::Healer, false, 0))
+        if (e.slot == SLOT_OFFHAND)
+            off = e.names;
+    CHECK(off.find("Enchant Off Hand") != std::string_view::npos);
+    CHECK(off.find("Enchant Shield") != std::string_view::npos);
+}
+
 TEST_CASE("Every role enchants each slot the dps scorecard's readiness audit checks", "[ClassicRaidLoadout]")
 {
     for (Role r : { Role::Tank, Role::Healer, Role::Caster, Role::Melee, Role::Hunter })
