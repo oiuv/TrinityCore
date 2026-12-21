@@ -1125,7 +1125,8 @@ static bool FileAlreadyExists(LPCTSTR szFileName)
     ULONGLONG FileSize = 0;
 
     // The file open must succeed and also must be of non-zero size
-    if((pStream = FileStream_OpenFile(szFileName, 0)) != NULL)
+    // Read-only, so that the check works while another thread reads the same cached file
+    if((pStream = FileStream_OpenFile(szFileName, STREAM_FLAG_READ_ONLY)) != NULL)
     {
         FileStream_GetSize(pStream, &FileSize);
         FileStream_Close(pStream);

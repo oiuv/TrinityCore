@@ -26,8 +26,9 @@
 
 enum Magmus
 {
-    SPELL_FIERYBURST        = 13900,
-    SPELL_WARSTOMP          = 24375
+    // live ids (EG Link combat logs, 4 kills: Fiery Burst 4, War Stomp 1.5 a kill)
+    SPELL_FIERYBURST        = 15668,
+    SPELL_WARSTOMP          = 15593
 };
 
 struct classic_boss_magmus : public ScriptedAI

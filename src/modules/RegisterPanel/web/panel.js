@@ -644,43 +644,107 @@
   else start();
 })();
 
-/* Background: the owner's own loop video or picture (background.* in RegisterPanel.WebRoot, named by /api/info),
-   or else a built-in ambient effect. Over either one a light layer of green energy glow, drifting mist and rising
-   sparks. Pauses when the tab is hidden; with prefers-reduced-motion the video stops and nothing moves. */
+/* Installed scenes use the player's local clock. Keep one set of listeners across
+   switches and keep the last good picture visible until its replacement loads. */
 (function () {
   'use strict';
-  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  var still = motion && motion.matches;
+  var schedule = [
+    'darkportal', 'undercity', 'darnassus', 'darkportal', 'undercity', 'ironforge',
+    'thunderbluff', 'ironforge', 'stormwind', 'valanaar', 'thunderbluff', 'stormwind',
+    'valanaar', 'stormwind', 'valanaar', 'thunderbluff', 'orgrimmar', 'ironforge',
+    'orgrimmar', 'darnassus', 'orgrimmar', 'undercity', 'darkportal', 'darnassus'
+  ];
 
-  function mountBackground(name) {
-    if (!name || !/^background\.(mp4|webm|webp|jpg)$/.test(name)) return false;
-    var el;
-    if (/\.(mp4|webm)$/.test(name)) {
-      el = document.createElement('video');
-      // the owner chose a video, so it plays even with reduced motion (only the sparks stay off then);
-      // where the browser blocks autoplay (energy saver, iOS low power) it starts on the first tap or key
-      el.muted = true; el.loop = true; el.playsInline = true; el.autoplay = true;
-      el.setAttribute('muted', ''); el.setAttribute('playsinline', ''); el.setAttribute('autoplay', ''); el.preload = 'auto';
-      el.src = '/' + name;
-      var start = function () { el.play().catch(function () {}); };
-      el.addEventListener('canplay', start, { once: true });
-      ['pointerdown', 'keydown', 'touchstart'].forEach(function (type) {
-        document.addEventListener(type, function kick() {
-          if (!el.paused) { document.removeEventListener(type, kick); return; }
-          start();
-        });
-      });
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) el.pause(); else start();
-      });
-    } else {
-      el = document.createElement('img');
-      el.alt = ''; el.src = '/' + name;
+  function mountBackground(info) {
+    var files = Array.isArray(info.backgroundFiles) ? info.backgroundFiles : [];
+    var single = /^background\.(mp4|webm|webp|jpg)$/.test(info.background) ? info.background : '';
+    if (!files.length && !single) { ambient(false); return; }
+    if (!files.length) ambient(true);
+
+    var active, pending, selected, timer;
+    function dispose(el) {
+      if (!el) return;
+      el.onload = el.onerror = null;
+      el.remove();
+      if (el.tagName === 'VIDEO') {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      }
     }
-    el.className = 'bg-media';
-    el.setAttribute('aria-hidden', 'true');
-    document.body.insertBefore(el, document.body.firstChild);
-    document.body.classList.add('has-bg');
-    return true;
+    function play() {
+      if (active && active.tagName === 'VIDEO' && active.paused && !document.hidden)
+        active.play().catch(function () {}); // retry on first user gesture if autoplay is blocked
+    }
+    function display(name, poster) {
+      dispose(pending);
+      pending = null;
+      if (!name) {
+        dispose(active);
+        active = null;
+        document.body.classList.remove('has-bg');
+        return;
+      }
+      var video = /\.(mp4|webm)$/.test(name);
+      var el = pending = document.createElement(video ? 'video' : 'img');
+      el.className = 'bg-media';
+      el.setAttribute('aria-hidden', 'true');
+      function reveal() {
+        if (el !== pending) return;
+        pending = null;
+        var previous = active;
+        active = el;
+        document.body.insertBefore(el, previous || document.body.firstChild);
+        document.body.classList.add('has-bg');
+        if (previous) {
+          previous.classList.add('bg-out');
+          window.setTimeout(function () { dispose(previous); }, still ? 0 : 900);
+        }
+        play();
+      }
+      el.onerror = function () {
+        if (el === active || el === pending)
+          display(poster || (name !== single ? single : ''), '');
+      };
+      if (video) {
+        el.muted = true; el.loop = true; el.playsInline = true; el.preload = 'auto';
+        el.setAttribute('muted', '');
+        if (poster) el.poster = '/' + poster;
+      } else {
+        el.alt = '';
+        el.onload = reveal;
+      }
+      el.src = '/' + name;
+      if (video) reveal(); // the matching poster stays visible until playback starts
+    }
+    function sync() {
+      window.clearTimeout(timer);
+      if (document.hidden) {
+        if (active && active.tagName === 'VIDEO') active.pause();
+        return;
+      }
+      var now = new Date();
+      var prefix = 'backgrounds/' + schedule[now.getHours()] + '/background.';
+      var poster = files.indexOf(prefix + 'jpg') >= 0 ? prefix + 'jpg' : '';
+      var clip = files.indexOf(prefix + 'mp4') >= 0 ? prefix + 'mp4' : '';
+      var name = (still && poster) || clip || poster || single;
+      if (selected !== name) {
+        selected = name;
+        display(name, name === clip ? poster : '');
+      } else play();
+      if (files.length) {
+        var remaining = 3600000 - now.getMinutes() * 60000 - now.getSeconds() * 1000 - now.getMilliseconds();
+        timer = window.setTimeout(sync, remaining);
+      }
+    }
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (type) { document.addEventListener(type, play); });
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pageshow', sync);
+    if (motion && motion.addEventListener)
+      motion.addEventListener('change', function () { still = motion.matches; sync(); });
+    sync();
   }
 
   // an owner's logo (logo.* in RegisterPanel.WebRoot) replaces the built-in crest
@@ -755,7 +819,7 @@
 
   function boot() {
     fetch('/api/info', { cache: 'no-store' }).then(function (r) { return r.json(); })
-      .then(function (info) { mountLogo(info && info.logo); ambient(mountBackground(info && info.background)); })
+      .then(function (info) { mountLogo(info && info.logo); mountBackground(info || {}); })
       .catch(function () { ambient(false); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -33,6 +33,7 @@
 #include "ScriptedFollowerAI.h"
 #include "ScriptedGossip.h"
 #include "SpellInfo.h"
+#include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "classic_script_text.h"
 
@@ -1009,29 +1010,158 @@ private:
 enum TerenthisData
 {
     NPC_SENTINEL_SELARIN        = 3694,
-    QUEST_HOW_BIG_A_THREAT_2    = 985
+    QUEST_HOW_BIG_A_THREAT_2    = 985,
+    QUEST_A_LOST_MASTER_1       = 986,
+    QUEST_A_LOST_MASTER_2       = 993,
+
+    // VMaNGOS quest_end_scripts 985 / 986, quest_start_scripts 993 (broadcast text ids)
+    TERENTHIS_SAY_WHAT_NOISE    = 1245,
+    TERENTHIS_SAY_EASY_THERE    = 1227,
+    TERENTHIS_SAY_ONE_MOMENT    = 1229,
+    TERENTHIS_EMOTE_CAST        = 1246,
+    TERENTHIS_SAY_THAT_HELPS    = 1230,
+    TERENTHIS_SAY_UNDERSTAND    = 1232,
+    TERENTHIS_SAY_IF_YOU_HAVE   = 1384,
+    TERENTHIS_SAY_GET_STARTED   = 1247,
+    TERENTHIS_SAY_NEEDLE        = 1248,
+    TERENTHIS_EMOTE_LOST_MASTER = 1249,
+    TERENTHIS_SAY_FIND_VOLCOR   = 1289,
+    GRIMCLAW_EMOTE_ROARS        = 1226,
+    GRIMCLAW_EMOTE_MOANS        = 1228,
+    GRIMCLAW_EMOTE_ROARS_MORE   = 1231,
+    GRIMCLAW_EMOTE_ACKNOWLEDGE  = 1233,
+
+    SOUND_BEAR_ROAR             = 478,
+    SPELL_TERENTHIS_CHANNEL     = 13236,
+    SPELL_LOST_MASTER_CAST      = 4093
 };
 
-// TODO(classic): VMaNGOS QuestRewarded_npc_terenthis only decides whether the DB quest_end_scripts (994/995 -> script 994,
-// 985 -> script 985) run afterwards. TC has no quest end scripts, so those DB scripts must be converted separately
-// (SmartAI). The sentinel summon below is the C++ part of the event.
+Position const GrimclawSummonPosition = { 6409.01f, 381.597f, 13.7997f, 1.0f };
+
+// VMaNGOS QuestRewarded_npc_terenthis only decides whether the DB quest_end_scripts run; TC has no quest scripts, so the
+// scripts are played here. 994/995 (script 994): it only runs when the sentinel had to be summoned. Ours has a static
+// Selarin next to Terenthis (as live), so it never runs and only the summon is kept.
+// Grimclaw's run in and out (VMaNGOS creature_movement_template 3695) is his own SmartAI just-summoned path.
 struct classic_npc_terenthis : public ScriptedAI
 {
     classic_npc_terenthis(Creature* creature) : ScriptedAI(creature) { }
 
-    void OnQuestReward(Player* /*player*/, Quest const* quest, LootItemType /*type*/, uint32 /*opt*/) override
+    void JustAppeared() override
     {
-        if (quest->GetQuestId() == QUEST_ESCAPE_THROUGH_FORCE || quest->GetQuestId() == QUEST_ESCAPE_THROUGH_STEALTH)
-        {
-            if (me->FindNearestCreature(NPC_SENTINEL_SELARIN, 40.0f))
-                return; // prevent starting db script if sentinel is already spawned
-
-            // VMaNGOS TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN (not in TC) -> closest TC type
-            if (TempSummon* sentinel = me->SummonCreature(NPC_SENTINEL_SELARIN, 6409.01f, 381.597f, 13.7997f, 1.0f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 120s))
-                sentinel->SetWalk(false); // let quest_end_script take over from here
-        }
-        // QUEST_HOW_BIG_A_THREAT_2: VMaNGOS only blocks the quest_end_script when Grimclaw is already spawned (no C++ action)
+        _scheduler.CancelAll();
+        ScriptedAI::JustAppeared();
     }
+
+    // VMaNGOS quest_start_scripts 993
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() != QUEST_A_LOST_MASTER_2)
+            return;
+
+        ObjectGuid playerGuid = player->GetGUID();
+        _scheduler
+            .Schedule(1s, [this, playerGuid](TaskContext /*context*/)
+            {
+                ClassicScriptText(TERENTHIS_EMOTE_LOST_MASTER, me, ObjectAccessor::GetPlayer(*me, playerGuid));
+                me->CastSpell(me, SPELL_LOST_MASTER_CAST, true);
+            })
+            .Schedule(4s, [this, playerGuid](TaskContext /*context*/)
+            {
+                SayLine(TERENTHIS_SAY_FIND_VOLCOR, playerGuid);
+            });
+    }
+
+    void OnQuestReward(Player* player, Quest const* quest, LootItemType /*type*/, uint32 /*opt*/) override
+    {
+        switch (quest->GetQuestId())
+        {
+            case QUEST_ESCAPE_THROUGH_FORCE:
+            case QUEST_ESCAPE_THROUGH_STEALTH:
+            {
+                if (me->FindNearestCreature(NPC_SENTINEL_SELARIN, 40.0f))
+                    return; // prevent starting db script if sentinel is already spawned
+
+                // VMaNGOS TEMPSUMMON_TIMED_COMBAT_OR_DEAD_DESPAWN (not in TC) -> closest TC type
+                if (TempSummon* sentinel = me->SummonCreature(NPC_SENTINEL_SELARIN, 6409.01f, 381.597f, 13.7997f, 1.0f, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 120s))
+                    sentinel->SetWalk(false);
+                break;
+            }
+            case QUEST_HOW_BIG_A_THREAT_2:
+                if (me->FindNearestCreature(NPC_GRIMCLAW, 40.0f))
+                    return; // VMaNGOS: no second scene while Grimclaw is already here
+                StartGrimclawScene(player->GetGUID());
+                break;
+            case QUEST_A_LOST_MASTER_1:
+            {
+                ObjectGuid playerGuid = player->GetGUID();
+                SayLine(TERENTHIS_SAY_GET_STARTED, playerGuid);
+                _scheduler.Schedule(3s, [this, playerGuid](TaskContext /*context*/)
+                {
+                    SayLine(TERENTHIS_SAY_NEEDLE, playerGuid);
+                });
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    void UpdateAI(uint32 diff) override
+    {
+        _scheduler.Update(diff);
+        ScriptedAI::UpdateAI(diff);
+    }
+
+private:
+    // say + talk emote (VMaNGOS pairs every Terenthis line with emote 1)
+    void SayLine(uint32 broadcastTextId, ObjectGuid playerGuid)
+    {
+        ClassicScriptText(broadcastTextId, me, ObjectAccessor::GetPlayer(*me, playerGuid));
+        me->HandleEmoteCommand(EMOTE_ONESHOT_TALK);
+    }
+
+    void GrimclawText(ObjectGuid grimclawGuid, uint32 broadcastTextId, ObjectGuid playerGuid)
+    {
+        if (Creature* grimclaw = ObjectAccessor::GetCreature(*me, grimclawGuid))
+            ClassicScriptText(broadcastTextId, grimclaw, ObjectAccessor::GetPlayer(*me, playerGuid));
+    }
+
+    // VMaNGOS quest_end_scripts 985: Grimclaw runs in, tells Terenthis of the threat, gets healed and runs off again
+    void StartGrimclawScene(ObjectGuid playerGuid)
+    {
+        TempSummon* grimclaw = me->SummonCreature(NPC_GRIMCLAW, GrimclawSummonPosition, TEMPSUMMON_TIMED_DESPAWN, 41s);
+        if (!grimclaw)
+            return;
+
+        grimclaw->SetWalk(false);
+        ObjectGuid grimclawGuid = grimclaw->GetGUID();
+
+        _scheduler
+            .Schedule(1s, [this](TaskContext /*context*/) { me->PlayDirectSound(SOUND_BEAR_ROAR); })
+            .Schedule(2s, [this, playerGuid](TaskContext /*context*/) { SayLine(TERENTHIS_SAY_WHAT_NOISE, playerGuid); })
+            .Schedule(10s, [this, grimclawGuid, playerGuid](TaskContext /*context*/) { GrimclawText(grimclawGuid, GRIMCLAW_EMOTE_ROARS, playerGuid); })
+            .Schedule(12s, [this, playerGuid](TaskContext /*context*/) { SayLine(TERENTHIS_SAY_EASY_THERE, playerGuid); })
+            .Schedule(14s, [this, grimclawGuid, playerGuid](TaskContext /*context*/) { GrimclawText(grimclawGuid, GRIMCLAW_EMOTE_MOANS, playerGuid); })
+            .Schedule(15s, [this, grimclawGuid](TaskContext /*context*/)
+            {
+                if (Creature* bear = ObjectAccessor::GetCreature(*me, grimclawGuid))
+                    bear->HandleEmoteCommand(EMOTE_ONESHOT_WOUND_CRITICAL);
+            })
+            .Schedule(17s, [this, playerGuid](TaskContext /*context*/) { SayLine(TERENTHIS_SAY_ONE_MOMENT, playerGuid); })
+            .Schedule(20s, [this, playerGuid](TaskContext /*context*/)
+            {
+                ClassicScriptText(TERENTHIS_EMOTE_CAST, me, ObjectAccessor::GetPlayer(*me, playerGuid));
+                me->CastSpell(me, SPELL_TERENTHIS_CHANNEL, false);
+            })
+            .Schedule(23s, [this](TaskContext /*context*/) { me->InterruptNonMeleeSpells(false); })
+            .Schedule(24s, [this, playerGuid](TaskContext /*context*/) { SayLine(TERENTHIS_SAY_THAT_HELPS, playerGuid); })
+            .Schedule(27s, [this, grimclawGuid, playerGuid](TaskContext /*context*/) { GrimclawText(grimclawGuid, GRIMCLAW_EMOTE_ROARS_MORE, playerGuid); })
+            .Schedule(30s, [this, playerGuid](TaskContext /*context*/) { SayLine(TERENTHIS_SAY_UNDERSTAND, playerGuid); })
+            .Schedule(33s, [this, grimclawGuid, playerGuid](TaskContext /*context*/) { GrimclawText(grimclawGuid, GRIMCLAW_EMOTE_ACKNOWLEDGE, playerGuid); })
+            .Schedule(35s, [this, playerGuid](TaskContext /*context*/) { SayLine(TERENTHIS_SAY_IF_YOU_HAVE, playerGuid); });
+    }
+
+    TaskScheduler _scheduler;
 };
 
 /*####

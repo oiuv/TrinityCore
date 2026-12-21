@@ -19,6 +19,8 @@
 // Quest support: 1786 (Henze Faulk wakes up when healed with Symbol of Life)
 
 #include "ScriptMgr.h"
+#include "Player.h"
+#include "QuestDef.h"
 #include "ScriptedCreature.h"
 #include "SpellInfo.h"
 #include "classic_script_text.h"
@@ -26,7 +28,9 @@
 enum HenzeFaulk
 {
     SAY_HEAL                = 2283,
-    SPELL_SYMBOL_OF_LIFE    = 8593
+    SAY_GOOD_LUCK           = 2353,
+    SPELL_SYMBOL_OF_LIFE    = 8593,
+    QUEST_TOME_OF_DIVINITY  = 1787
 };
 
 struct classic_npc_henze_faulk : public ScriptedAI
@@ -61,6 +65,13 @@ struct classic_npc_henze_faulk : public ScriptedAI
             ClassicScriptText(SAY_HEAL, me, caster ? caster->ToUnit() : nullptr);
             _spellHit = true;
         }
+    }
+
+    // VMaNGOS quest_start_scripts 1787
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_TOME_OF_DIVINITY)
+            ClassicScriptText(SAY_GOOD_LUCK, me, player);
     }
 
 private:

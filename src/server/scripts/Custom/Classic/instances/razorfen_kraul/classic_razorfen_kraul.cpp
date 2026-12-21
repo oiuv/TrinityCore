@@ -346,7 +346,14 @@ struct classic_npc_snufflenose_gopher : public FollowerAI
         if (Unit* owner = me->GetOwner())
             viewPoint = owner;
 
-        if (tuber->isSpawned() || !tuber->HasFlag(GO_FLAG_INTERACT_COND) || !tuber->IsWithinLOSInMap(viewPoint))
+        if (tuber->isSpawned() || !tuber->HasFlag(GO_FLAG_INTERACT_COND))
+            return false;
+
+        // VMaNGOS checks LOS from 1 yd above the tuber to the viewer's eyes. TC's GameObject::IsWithinLOSInMap(unit) has
+        // no height for either end (a game object has collision height 0), so it traced along the ground from a tuber
+        // that sits in the dirt and the terrain blocked it: the gopher found nothing next to tubers 2 yd away. Ask from
+        // the viewer instead, which in TC is eyes to the point raised by the viewer's height, as VMaNGOS does.
+        if (!viewPoint->IsWithinLOS(tuber->GetPositionX(), tuber->GetPositionY(), tuber->GetPositionZ()))
             return false;
 
         // Check if tuber is in list of already found tubers

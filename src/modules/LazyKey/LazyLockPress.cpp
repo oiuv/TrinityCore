@@ -261,6 +261,8 @@ std::string LazyLockPress(Player* p)
         in.target_player   = target->IsPlayer();
         in.target_close    = target->GetVictim() == p && p->GetDistance(target) <= kCloseRange;
         in.target_feared   = target->HasAuraType(SPELL_AURA_MOD_FEAR);
+        if (SpellInfo const* fearInfo = sSpellMgr->GetSpellInfo(HighestKnownRank(p, kFear), DIFFICULTY_NONE))
+            in.target_fearable = fearInfo->CheckTargetCreatureType(target) && !target->IsImmunedToSpell(fearInfo, MAX_EFFECT_MASK, p);
         in.fear_safe       = !p->GetMap()->IsDungeon();
         for (Unit const* attacker : p->getAttackers())
             if (attacker->IsAlive() && p->GetDistance(attacker) <= kHowlRange)

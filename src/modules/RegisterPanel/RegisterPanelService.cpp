@@ -107,14 +107,24 @@ std::string FirstOwnerFile(std::string const& webRoot, std::initializer_list<cha
     return {};
 }
 
+// While the panel is off (RegisterPanel.Enable missing or 0), a missing RegisterPanel.* key is not worth a "Missing name" warning:
+// a server built with the module but without register_panel.conf would otherwise list every key at each start. The Discord keys
+// stay quiet the same way while RegisterPanel.Discord.Enable is missing or 0. Set once per LoadSettings, on the thread that loads.
+bool g_configQuiet = false;
+
+bool ConfigBool(std::string_view name, bool def)
+{
+    return sConfigMgr->GetBoolDefault(name, def, g_configQuiet);
+}
+
 std::string ConfigString(std::string_view name, std::string_view def)
 {
-    return sConfigMgr->GetStringDefault(name, def);
+    return sConfigMgr->GetStringDefault(name, def, g_configQuiet);
 }
 
 uint32 ConfigUInt(std::string_view name, int32 def, int32 min, int32 max)
 {
-    return uint32(std::clamp(sConfigMgr->GetIntDefault(name, def), min, max));
+    return uint32(std::clamp(sConfigMgr->GetIntDefault(name, def, g_configQuiet), min, max));
 }
 
 // Text put into the join script: only characters that are plain in cmd and PowerShell strings.
@@ -254,14 +264,15 @@ std::shared_ptr<Settings const> Panel::GetSettings() const
 void Panel::LoadSettings(bool reload)
 {
     auto s = std::make_shared<Settings>();
-    s->Enable = sConfigMgr->GetBoolDefault("RegisterPanel.Enable", false);
+    s->Enable = sConfigMgr->GetBoolDefault("RegisterPanel.Enable", false, true);
+    g_configQuiet = !s->Enable;
     s->BindIp = ConfigString("RegisterPanel.BindIP", "0.0.0.0");
     s->Port = uint16(ConfigUInt("RegisterPanel.Port", 8088, 1, 0xFFFF));
-    s->Tls = sConfigMgr->GetBoolDefault("RegisterPanel.TLS.Enable", false);
+    s->Tls = ConfigBool("RegisterPanel.TLS.Enable", false);
     s->TlsCertificateChain = ConfigString("RegisterPanel.TLS.CertificateChain", "");
     s->TlsPrivateKey = ConfigString("RegisterPanel.TLS.PrivateKey", "");
 
-    s->Open = sConfigMgr->GetBoolDefault("RegisterPanel.Open", true);
+    s->Open = ConfigBool("RegisterPanel.Open", true);
     s->Title = ConfigString("RegisterPanel.Title", "");
     s->AccountDomain = ConfigString("RegisterPanel.AccountDomain", "local");
     s->NameMinLength = ConfigUInt("RegisterPanel.Name.MinLength", 3, 2, 32);
@@ -269,12 +280,12 @@ void Panel::LoadSettings(bool reload)
     s->PasswordMinLength = ConfigUInt("RegisterPanel.Password.MinLength", 8, 6, 64);
     s->PasswordMaxLength = std::max(s->PasswordMinLength, ConfigUInt("RegisterPanel.Password.MaxLength", 64, 6, 128));
     s->InviteCode = ConfigString("RegisterPanel.InviteCode", "");
-    s->NameCheck = sConfigMgr->GetBoolDefault("RegisterPanel.NameCheck", false);
+    s->NameCheck = ConfigBool("RegisterPanel.NameCheck", false);
 
-    s->PasswordChange = sConfigMgr->GetBoolDefault("RegisterPanel.PasswordChange.Enable", false);
-    s->Recovery = sConfigMgr->GetBoolDefault("RegisterPanel.Recovery.Enable", false);
+    s->PasswordChange = ConfigBool("RegisterPanel.PasswordChange.Enable", false);
+    s->Recovery = ConfigBool("RegisterPanel.Recovery.Enable", false);
     s->RecoveryKeyFile = ConfigString("RegisterPanel.Recovery.KeyFile", "register_panel.key");
-    s->AllowGmAccounts = sConfigMgr->GetBoolDefault("RegisterPanel.AllowGMAccounts", false);
+    s->AllowGmAccounts = ConfigBool("RegisterPanel.AllowGMAccounts", false);
 
     s->LimitPerIpPerDay = ConfigUInt("RegisterPanel.Limit.AccountsPerIpPerDay", 3, 0, 1000);
     s->LimitRequestsPerMinute = ConfigUInt("RegisterPanel.Limit.RequestsPerMinute", 30, 0, 10000);
@@ -295,21 +306,32 @@ void Panel::LoadSettings(bool reload)
     s->WebRoot = ConfigString("RegisterPanel.WebRoot", "");
     // an owner's own background (loop video or picture) and logo, looked up once per (re)load
     s->Background = FirstOwnerFile(s->WebRoot, { "background.mp4", "background.webm", "background.webp", "background.jpg" });
+    if (!s->WebRoot.empty() && ConfigBool("RegisterPanel.Background.Hourly", true))
+    {
+        for (char const* scene : { "darkportal", "undercity", "darnassus", "ironforge", "thunderbluff", "stormwind", "valanaar", "orgrimmar" })
+        {
+            std::string prefix = std::string("backgrounds/") + scene + "/";
+            for (char const* filename : { "background.jpg", "background.mp4" })
+                if (std::ifstream(s->WebRoot + "/" + prefix + filename, std::ios::binary))
+                    s->BackgroundFiles.push_back(prefix + filename);
+        }
+    }
     s->Logo = FirstOwnerFile(s->WebRoot, { "logo.svg", "logo.webp", "logo.png" });
     s->PublicUrl = SafeUrl(ConfigString("RegisterPanel.PublicUrl", ""));
     while (!s->PublicUrl.empty() && s->PublicUrl.back() == '/')
         s->PublicUrl.pop_back();
-    s->JoinForward = sConfigMgr->GetBoolDefault("RegisterPanel.JoinCode.Forward", false);
+    s->JoinForward = ConfigBool("RegisterPanel.JoinCode.Forward", false);
     s->JoinKeep = ConfigUInt("RegisterPanel.JoinCode.KeepOld", 5, 1, 50);
     s->JoinForwardDays = ConfigUInt("RegisterPanel.JoinCode.ForwardDays", 30, 0, 3650);
     s->JoinHistoryFile = ConfigString("RegisterPanel.JoinCode.HistoryFile", "register_panel_joincodes.txt");
 
-    s->Discord = sConfigMgr->GetBoolDefault("RegisterPanel.Discord.Enable", false);
+    s->Discord = sConfigMgr->GetBoolDefault("RegisterPanel.Discord.Enable", false, true);
+    g_configQuiet = !s->Enable || !s->Discord;
     s->DiscordToken = ConfigString("RegisterPanel.Discord.Token", "");
     s->DiscordAllowedIps = Rules::SplitList(ConfigString("RegisterPanel.Discord.AllowedIPs", "127.0.0.1,::1"));
-    s->DiscordRegister = sConfigMgr->GetBoolDefault("RegisterPanel.Discord.Register.Enable", false);
-    s->DiscordPasswordChange = sConfigMgr->GetBoolDefault("RegisterPanel.Discord.PasswordChange.Enable", false);
-    s->DiscordRecovery = sConfigMgr->GetBoolDefault("RegisterPanel.Discord.Recovery.Enable", false);
+    s->DiscordRegister = ConfigBool("RegisterPanel.Discord.Register.Enable", false);
+    s->DiscordPasswordChange = ConfigBool("RegisterPanel.Discord.PasswordChange.Enable", false);
+    s->DiscordRecovery = ConfigBool("RegisterPanel.Discord.Recovery.Enable", false);
     s->DiscordAccountsPerUserPerDay = ConfigUInt("RegisterPanel.Discord.Limit.AccountsPerUserPerDay", 1, 0, 100);
     s->DiscordPasswordTriesPerUser = ConfigUInt("RegisterPanel.Discord.Limit.PasswordTriesPerUser", 5, 1, 100);
     s->DiscordRequestsPerMinute = ConfigUInt("RegisterPanel.Discord.Limit.RequestsPerMinute", 10, 1, 1000);
@@ -713,6 +735,9 @@ Panel::RequestHandlerResult Panel::Handle(Trinity::Net::Http::AbstractSocket& so
             ServeFile(context, path.substr(1), *settings);
         else if (get && !settings->Background.empty() && path.substr(1) == settings->Background)
             ServeFile(context, settings->Background, *settings);
+        else if (get && path.starts_with("/backgrounds/") &&
+            std::find(settings->BackgroundFiles.begin(), settings->BackgroundFiles.end(), path.substr(1)) != settings->BackgroundFiles.end())
+            ServeFile(context, path.substr(1), *settings);
         else if (get && !settings->Logo.empty() && path.substr(1) == settings->Logo)
             ServeFile(context, settings->Logo, *settings);
         else if (get && path == "/api/info")
@@ -818,19 +843,26 @@ void Panel::ServeInfo(RequestContext& context, Settings const& settings)
     uint32 const joinMode = joinCode.empty() ? 0 : settings.ShowJoinCode;
     bool const ticked = _ticked.load(std::memory_order_acquire);
     std::string_view status = !ticked ? "starting" : World::IsStopped() ? "stopping" : "up";
+    std::string files;
+    for (std::string const& file : settings.BackgroundFiles)
+    {
+        if (!files.empty())
+            files += ',';
+        files += "\"" + Rules::JsonEscape(file) + "\"";
+    }
 
     SetJson(context, http::status::ok, Trinity::StringFormat(
         "{{\"realm\":\"{}\",\"title\":\"{}\",\"status\":\"{}\",\"players\":{},\"uptime\":{},\"accounts\":{},"
         "\"open\":{},\"invite\":{},\"nameCheck\":{},\"domain\":\"{}\","
         "\"name\":{{\"min\":{},\"max\":{}}},\"password\":{{\"min\":{},\"max\":{}}},"
-        "\"passwordChange\":{},\"recovery\":{},"
+        "\"passwordChange\":{},\"recovery\":{},\"backgroundFiles\":[{}],"
         "\"join\":{},\"joinCode\":\"{}\",\"launcherUrl\":\"{}\",\"discordUrl\":\"{}\",\"background\":\"{}\",\"logo\":\"{}\",\"version\":\"{}\"}}",
         Rules::JsonEscape(_realmName), Rules::JsonEscape(settings.Title), status,
         _players.load(std::memory_order_relaxed), _uptime.load(std::memory_order_relaxed), AccountCount(),
         settings.Open ? "true" : "false", settings.InviteCode.empty() ? "false" : "true", settings.NameCheck ? "true" : "false",
         Rules::JsonEscape(settings.AccountDomain),
         settings.NameMinLength, settings.NameMaxLength, settings.PasswordMinLength, settings.PasswordMaxLength,
-        settings.PasswordChange ? "true" : "false", RecoveryOn(settings) ? "true" : "false",
+        settings.PasswordChange ? "true" : "false", RecoveryOn(settings) ? "true" : "false", files,
         joinMode, joinMode == 1 ? Rules::JsonEscape(joinCode) : std::string(),
         Rules::JsonEscape(settings.LauncherUrl), Rules::JsonEscape(settings.DiscordUrl),
         Rules::JsonEscape(settings.Background), Rules::JsonEscape(settings.Logo), PANEL_VERSION));

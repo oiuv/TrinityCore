@@ -33,6 +33,7 @@
 #include "QuestDef.h"
 #include "ScriptedCreature.h"
 #include "ScriptedEscortAI.h"
+#include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "classic_script_text.h"
 #include <iterator>
@@ -264,7 +265,10 @@ enum SirraVonIndi
 {
     NPC_STITCHES = 412,
 
-    QUEST_WAIT_FOR_SIRRA_TO_FINISH = 401
+    QUEST_WAIT_FOR_SIRRA_TO_FINISH = 401,
+
+    SIRRA_EMOTE_TRANSLATING = 563,
+    SIRRA_SAY_TRANSLATED    = 564
 };
 
 struct classic_npc_sirra_vonindi : public ScriptedAI
@@ -278,7 +282,38 @@ struct classic_npc_sirra_vonindi : public ScriptedAI
     {
         _canSummon = false;
         _timer = 3000;
+        _scheduler.CancelAll();
         ScriptedAI::JustAppeared();
+    }
+
+    // VMaNGOS quest_start_scripts 401: Sirra translates the note (no quest giver flag meanwhile), then calls the player back
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() != QUEST_WAIT_FOR_SIRRA_TO_FINISH)
+            return;
+
+        ObjectGuid playerGuid = player->GetGUID();
+        me->RemoveNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);
+        _scheduler.CancelAll();
+        _scheduler
+            .Schedule(1s, [this](TaskContext /*context*/)
+            {
+                ClassicScriptText(SIRRA_EMOTE_TRANSLATING, me);
+                me->SetEmoteState(EMOTE_STATE_USE_STANDING);
+            })
+            .Schedule(8s, [this](TaskContext /*context*/)
+            {
+                me->SetEmoteState(EMOTE_ONESHOT_NONE);
+            })
+            .Schedule(9s, [this, playerGuid](TaskContext /*context*/)
+            {
+                ClassicScriptText(SIRRA_SAY_TRANSLATED, me, ObjectAccessor::GetPlayer(*me, playerGuid));
+                me->HandleEmoteCommand(EMOTE_ONESHOT_TALK);
+            })
+            .Schedule(10s, [this](TaskContext /*context*/)
+            {
+                me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);
+            });
     }
 
     void StitchesDied()
@@ -307,6 +342,8 @@ struct classic_npc_sirra_vonindi : public ScriptedAI
                 _timer -= diff;
         }
 
+        _scheduler.Update(diff);
+
         ScriptedAI::UpdateAI(diff);
     }
 
@@ -314,6 +351,7 @@ private:
     ObjectGuid _stitchesGuid;
     uint32 _timer;
     bool _canSummon;
+    TaskScheduler _scheduler;
 };
 
 /*

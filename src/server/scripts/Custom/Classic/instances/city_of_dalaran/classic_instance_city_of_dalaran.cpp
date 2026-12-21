@@ -43,9 +43,11 @@
 // portal did nothing. It now takes the player up to the Purple Parlor once Mana Devourer and Fel Ancient are dead, and the
 // portal in the Parlor (656320, spell 1297938, also missing) takes them back down.
 //
-// Fel Ancient stands behind Prismatic Doors (555247). Live opens them through Grindle Firespark, who has no spawn in our
-// data, so the doors open when the three bosses of the city squares (Arcane Anomaly, Arcanic Enigma, Unstable Sentinel) are
-// dead (INFERRED).
+// Fel Ancient stands behind Prismatic Doors (555247). Live takes them down when a player talks to Grindle Firespark (246704),
+// who stands at the east door (dungeon guides: "talk to Grindle Firespark to take down the barriers"). Live needs no other boss
+// first: Karrz's 29 Nov run killed Fel Ancient right after Atrexis and Mana Devourer, before the three square bosses. Grindle had
+// a gossip flag but no script, so talking to him did nothing and the barrier stayed up (dumpins, 16 Dec). The old rule (the doors
+// also open once the three square bosses are dead, INFERRED) stays only because bot-only runs cannot talk to Grindle yet.
 //
 // Lyn the Ignored is the hidden boss (ForeverDB.net SpecialQuests "lyn-the-ignored"): she has no standing spawn and appears when a
 // player burns the Tome of Dalaran (275989) in the Summoning Circle (665209). The tome's use needs the Ritual Circle aura
@@ -92,6 +94,7 @@ enum ClassicCityOfDalaranBosses : uint32
 
 enum ClassicCityOfDalaranCreatures : uint32
 {
+    NPC_COD_GRINDLE_FIRESPARK = 246704,
     NPC_COD_ARCANE_ANOMALY = 245999,
     NPC_COD_FEL_ANCIENT = 246003,
     NPC_COD_MANA_DEVOURER = 246008,
@@ -156,6 +159,7 @@ enum ClassicCityOfDalaranSpells : uint32
 };
 
 constexpr uint32 EVENT_COD_RITUAL_BURN = 105218;    // Ritual burn (1303304) effect 0, Send Event
+constexpr uint32 DATA_COD_LOWER_BARRIER = 1;        // Grindle Firespark takes the Prismatic Doors down
 
 // INFERRED landing spots (no sniff): on the navmesh, each one checked with dungeon_reach_check
 constexpr Position CodSewerLanding = { 309.8f, 384.0f, 67.5f, 3.90f };
@@ -243,6 +247,7 @@ public:
         ObjectGuid _summoningCircle;
         ObjectGuid _lyn;
         uint32 _ritualCircleCheck = 0;
+        bool _barrierLowered = false;
 
         void OnCreatureCreate(Creature* creature) override
         {
@@ -285,7 +290,7 @@ public:
         void Update(uint32 diff) override
         {
             _encounterTracker.Update(diff);
-            if (!_felAncientDoors.empty() && SquareBossesDone())
+            if (!_felAncientDoors.empty() && BarrierDown())
                 UpdateFelAncientDoors();
             _ritualCircleCheck += diff;
             if (_ritualCircleCheck >= CodRitualCircleCheckMs)
@@ -364,9 +369,27 @@ public:
                 && GetBossState(CCOD_ENC_UNSTABLE_SENTINEL) == DONE;
         }
 
+        bool BarrierDown() const
+        {
+            return _barrierLowered || SquareBossesDone();
+        }
+
+        void SetData(uint32 type, uint32 /*data*/) override
+        {
+            if (type != DATA_COD_LOWER_BARRIER || _barrierLowered)
+                return;
+            _barrierLowered = true;
+            UpdateFelAncientDoors();
+        }
+
+        uint32 GetData(uint32 type) const override
+        {
+            return type == DATA_COD_LOWER_BARRIER ? uint32(_barrierLowered) : 0;
+        }
+
         void UpdateFelAncientDoors()
         {
-            if (!SquareBossesDone())
+            if (!BarrierDown())
                 return;
             // The doors are spawned with a 180 s respawn, so a plain despawn brought them back three minutes later and closed the way
             // to Fel Ancient for the rest of the run (fox4039, 14 Nov: "after one wipe the portal to the boss closes again"). They
@@ -1017,6 +1040,21 @@ struct classic_go_cod_sewer_grate : public GameObjectAI
     }
 };
 
+// Grindle Firespark (246704) at the east Prismatic Door: talking to him takes the barrier round Fel Ancient down. His words and
+// any gossip option are not known (no live capture of him), so he shows his plain greeting and the doors go at once.
+struct classic_npc_cod_grindle_firespark : public ScriptedAI
+{
+    classic_npc_cod_grindle_firespark(Creature* creature) : ScriptedAI(creature) { }
+
+    bool OnGossipHello(Player* player) override
+    {
+        if (player->IsAlive())
+            if (InstanceScript* instance = me->GetInstanceScript())
+                instance->SetData(DATA_COD_LOWER_BARRIER, 1);
+        return false;   // the default greeting
+    }
+};
+
 // Portal To the Violet Chamber (656243): up to the Purple Parlor, once Mana Devourer and Fel Ancient are dead.
 struct classic_go_cod_portal_to_parlor : public GameObjectAI
 {
@@ -1079,6 +1117,7 @@ void AddSC_classic_instance_city_of_dalaran()
     RegisterCreatureAI(classic_boss_cod_mana_devourer);
     RegisterCreatureAI(classic_boss_cod_fel_ancient);
     RegisterCreatureAI(classic_boss_cod_shade_of_the_archmage);
+    RegisterCreatureAI(classic_npc_cod_grindle_firespark);
     RegisterGameObjectAI(classic_go_cod_sewer_grate);
     RegisterGameObjectAI(classic_go_cod_portal_to_parlor);
     RegisterGameObjectAI(classic_go_cod_portal_from_parlor);

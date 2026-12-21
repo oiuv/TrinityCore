@@ -93,6 +93,7 @@ enum ClassicKroldokSpells : uint32
     SPELL_KDS_CONVERT = 1280259,        // Nar'gurk: control of a player's mind
     SPELL_KDS_MORTAL_STRIKE = 16856,    // Toof
     SPELL_KDS_DEMORALIZING_SHOUT = 16244, // Toof
+    SPELL_KDS_THUNDERCLAP = 15548,      // Toof (live logs: once a kill)
     SPELL_KDS_CRUSHING_SLAM = 1282397,  // damage and knock back where Mugg lands
     SPELL_KDS_MUGGS_FURY = 1282386,
     SPELL_KDS_SET_OF_MACES = 1282393,
@@ -355,12 +356,14 @@ private:
     EventMap _events;
 };
 
-// Bossman Toof (on the way to Mugg, no encounter of his own): Mortal Strike and Demoralizing Shout, and his shamans join him.
+// Bossman Toof (on the way to Mugg, no encounter of his own): Mortal Strike, Demoralizing Shout and Thunderclap (all three in the
+// live logs; Thunderclap timer INFERRED), and his shamans join him.
 struct classic_boss_kds_toof : public KdsTimedBossAI
 {
     classic_boss_kds_toof(Creature* creature) : KdsTimedBossAI(creature, {
         { SPELL_KDS_MORTAL_STRIKE, true, 5s, 15s, 20s },
-        { SPELL_KDS_DEMORALIZING_SHOUT, false, 2s, 25s, 30s } }) { }
+        { SPELL_KDS_DEMORALIZING_SHOUT, false, 2s, 25s, 30s },
+        { SPELL_KDS_THUNDERCLAP, false, 8s, 25s, 30s } }) { }
 
     void JustEngagedWith(Unit* who) override
     {

@@ -600,6 +600,7 @@ struct ClassicCreatureStats
     float ArmorMultiplier = 1.0f;
     float DamageMultiplier = 1.0f;
     float DamageVariance = 0.14f;
+    float HealthMultiplierForever = 0.0f;   // live Forever health modifier on the Forever curve (health_forever), raids too; 0 = none
 };
 
 struct CreatureLocale

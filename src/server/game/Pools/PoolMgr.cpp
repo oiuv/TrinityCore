@@ -896,10 +896,33 @@ std::unique_ptr<SpawnedPoolData> PoolMgr::InitPoolsForMap(Map* map)
         for (uint32 poolId : *poolIds)
             SpawnPool(*spawnedPoolData, poolId);
 
+    std::vector<uint32> eventPoolIds;
+    {
+        std::lock_guard<std::mutex> lock(mEventSpawnedPoolsLock);
+        if (std::set<uint32> const* running = Trinity::Containers::MapGetValuePtr(mEventSpawnedPoolsPerMap, spawnedPoolData->GetMap()->GetId()))
+            eventPoolIds.assign(running->begin(), running->end());
+    }
+
+    for (uint32 poolId : eventPoolIds)
+        SpawnPool(*spawnedPoolData, poolId);
+
     return spawnedPoolData;
 }
 
-PoolTemplateData const* PoolMgr::GetPoolTemplate(uint16 pool_id) const
+void PoolMgr::SetEventPoolSpawned(uint32 pool_id, bool spawned)
+{
+    PoolTemplateData const* poolTemplate = GetPoolTemplate(pool_id);
+    if (!poolTemplate)
+        return;
+
+    std::lock_guard<std::mutex> lock(mEventSpawnedPoolsLock);
+    if (spawned)
+        mEventSpawnedPoolsPerMap[poolTemplate->MapId].insert(pool_id);
+    else if (std::set<uint32>* running = Trinity::Containers::MapGetValuePtr(mEventSpawnedPoolsPerMap, poolTemplate->MapId))
+        running->erase(pool_id);
+}
+
+PoolTemplateData const* PoolMgr::GetPoolTemplate(uint32 pool_id) const
 {
     return Trinity::Containers::MapGetValuePtr(mPoolTemplate, pool_id);
 }

@@ -22,6 +22,7 @@
 #include "SpawnData.h"
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -153,7 +154,12 @@ class TC_GAME_API PoolMgr
 
         std::unique_ptr<SpawnedPoolData> InitPoolsForMap(Map* map);
 
-        PoolTemplateData const* GetPoolTemplate(uint16 pool_id) const;
+        // Game event pools: the event system spawns a pool only on the maps that exist when the event starts.
+        // A map created later (continents are created on demand, after the event system has started) must
+        // spawn the pools of its running events too, so the event system tells us which pools are running.
+        void SetEventPoolSpawned(uint32 pool_id, bool spawned);
+
+        PoolTemplateData const* GetPoolTemplate(uint32 pool_id) const;
 
     private:
         template<typename T>
@@ -174,6 +180,8 @@ class TC_GAME_API PoolMgr
         SearchMap mGameobjectSearchMap;
         SearchMap mPoolSearchMap;
         std::unordered_map<uint32, std::vector<uint32>> mAutoSpawnPoolsPerMap;
+        std::unordered_map<uint32, std::set<uint32>> mEventSpawnedPoolsPerMap;
+        mutable std::mutex mEventSpawnedPoolsLock;
 };
 
 #define sPoolMgr PoolMgr::instance()

@@ -394,6 +394,8 @@ input:focus { box-shadow: 0 0 0 3px rgba(110, 230, 80, 0.25); }
 .crest-art { width: min(440px, 86vw); height: auto; filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 24px rgba(60, 170, 230, 0.25)); }
 /* the owner's background video/picture fills the window behind everything; a dark veil keeps the forms readable */
 .bg-media { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -3; pointer-events: none; }
+.bg-media.bg-out { opacity: 0; transition: opacity .8s ease; }
+@media (prefers-reduced-motion: reduce) { .bg-media.bg-out { transition: none; } }
 body.has-bg .backdrop { z-index: -2; background: radial-gradient(ellipse at 50% 40%, rgba(5, 6, 10, 0.15), rgba(5, 6, 10, 0.7)); }
 body.has-bg { background: #000; }
 .crest-own { width: min(360px, 70vw); max-height: 260px; object-fit: contain; }

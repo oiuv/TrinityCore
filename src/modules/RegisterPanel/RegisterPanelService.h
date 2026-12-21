@@ -124,6 +124,7 @@ struct Settings
     std::string WebRoot;
     std::string PublicUrl;          // how players reach the panel, for the join script; empty = from the request
     std::string Background;         // background.(mp4|webm|jpg|webp) found in WebRoot at load, empty = built-in effect
+    std::vector<std::string> BackgroundFiles; // exact relative paths for the hourly rotation
     std::string Logo;               // logo.(svg|webp|png) found in WebRoot at load, empty = built-in crest
 
     bool JoinForward = false;       // tell holders of an old join code the new one

@@ -66,3 +66,10 @@ TEST_CASE("Classic.ForeverRage: a swing gives rage from its weapon speed as on l
     // Dual Wield Specialization raises the off-hand share
     CHECK(ForeverSwingRage(2.0f, 3.5f, false, true, 50.0f) == Catch::Approx(5.25f));
 }
+
+TEST_CASE("Classic.ForeverRage: bear form gives a flat rage a hit from the form's 2.5 s swing at the two-hand rate", "[ClassicRageSwing]")
+{
+    // live RageGained (tenths) from bears at levels 14-60, any weapon, hasted or not: 112/113 a hit, 224/225 on a crit
+    CHECK(ForeverSwingRage(2.5f, 4.5f, false, false, 0.0f) == Catch::Approx(11.25f));
+    CHECK(ForeverSwingRage(2.5f, 4.5f, true, false, 0.0f) == Catch::Approx(22.5f));
+}

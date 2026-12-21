@@ -149,6 +149,7 @@ struct Input
     bool target_player = false;  // the target is a player (PvP)
     bool target_close = false;   // the target is in melee range (8y) and attacking the warlock
     bool target_feared = false;  // the target is already feared or horrified
+    bool target_fearable = true; // Fear can take hold on the target (not immune to it, e.g. many undead)
     bool fear_safe = true;       // a feared mob running off is fine here (outside dungeons and raids)
     int attackers_close = 0;     // enemies attacking the warlock within Howl of Terror's 10y
 
@@ -573,7 +574,8 @@ inline Cast Pick(Input const& in, char const** why = nullptr)
         bool const fear_ok = !in.target_boss && (in.fear_safe || in.target_player);
         if (Can(in, DeathCoil)) return pick(DeathCoil, "enemy in melee: Death Coil");
         if (fear_ok && in.attackers_close >= 2 && Can(in, HowlOfTerror)) return pick(HowlOfTerror, "two or more in melee: Howl of Terror");
-        if (fear_ok && Can(in, Fear)) return pick(Fear, "enemy in melee: Fear");
+        // Howl of Terror has its own cooldown and reaches the others too; Fear on an immune target would be picked every press.
+        if (fear_ok && in.target_fearable && Can(in, Fear)) return pick(Fear, "enemy in melee: Fear");
     }
 
     if (in.mana_pct <= 25 && in.hp_pct >= 50 && Can(in, LifeTap)) return pick(LifeTap, "mana <=25%, health ok");

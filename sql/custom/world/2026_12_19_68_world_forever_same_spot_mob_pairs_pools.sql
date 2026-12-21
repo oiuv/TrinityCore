@@ -1,0 +1,66 @@
+-- Two different mobs on exactly the same spot (sweep after the Cult of the Damned pairs, 12-19). Two imports of live spawn
+-- spots, or one import of a spot that can be either mob, each put their own creature on the same point, so two mobs stood inside
+-- each other and both spawned. A spot seen live with a different mob each time holds one of them at a time, so each pair is now
+-- a pool that spawns one of the two (as 2026_12_19_66 does for the Cult of the Damned). Quest-objective mobs only (quests 26570,
+-- 92449, 93066, 93584, 93826, 93832, 93952, 94672, 94877, 95026, 95122, 96821). Every entry keeps plenty of other spawns.
+-- Left as they are: patrol formations (followers start on the leader's spot by design), named NPCs and rares on a mob's spot,
+-- the Twilight ritual circle trigger, and the Gloomrise (96259) and Outraged Pillager (97250) pairs, whose quest mob has too few
+-- other spawns to lose half of a spot. Safe to run again.
+DELETE FROM `pool_members` WHERE `type` = 0 AND `spawnId` IN (20017087, 26684923, 26684925, 26685011, 26685014, 47611151, 47611192, 47611252, 47611308, 47611368, 47611400, 47611402, 47611423, 47611467, 47611515, 47620070, 47620112, 47620115, 47620122, 47620128, 47620132, 47620142, 47620147, 47620159, 47620199, 47620206, 47620207, 47620213, 48151110, 48151151, 48164137, 48164149, 48164151, 48168022, 48168099, 48168103, 48168109, 48168119, 48168126, 48168133, 48168135, 48168153, 48168206, 48168215, 48168217, 48168224, 48169084, 48169103, 48169331, 920004625, 920004795, 920004814, 920004853, 920095119);
+DELETE FROM `pool_template` WHERE `entry` BETWEEN 48198010 AND 48198036;
+INSERT INTO `pool_template` (`entry`, `max_limit`, `description`) VALUES
+(48198010, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5744.40 -3327.60'),
+(48198011, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5756.10 -3348.40'),
+(48198012, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5695.80 -3369.20'),
+(48198013, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5435.80 -3400.30'),
+(48198014, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5368.50 -3424.50'),
+(48198015, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5422.00 -3441.80'),
+(48198016, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5273.40 -3452.10'),
+(48198017, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5675.30 -3483.30'),
+(48198018, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5603.80 -3628.70'),
+(48198019, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5520.30 -3677.10'),
+(48198020, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5429.70 -3677.10'),
+(48198021, 1, 'Blackthorne Adept or Blackthorne Cultist, map 1 5662.00 -3691.00'),
+(48198022, 1, 'Deadwood Den Guardian or Deadwood Death Mystic, map 1 4954.60 -1950.30'),
+(48198023, 1, 'Deadwood Totemic or Mountain Squallclimber, map 1 4713.80 -2157.90'),
+(48198024, 1, 'Deadwood Totemic or Deadwood Death Mystic, map 1 4894.30 -1974.50'),
+(48198025, 1, 'Deadwood Totemic or Hyjal Owl, map 1 4768.00 -1708.10'),
+(48198026, 1, 'Deadwood Totemic or Hyjal Owl, map 1 4630.00 -2092.10'),
+(48198027, 1, 'Eternal Sentry or Forgotten Soldier, map 1 5100.40 -1773.90'),
+(48198028, 1, 'Twilight Neophyte or Twilight Raider, map 0 -8107.11 -4236.95'),
+(48198029, 1, 'Twilight Raider or Twilight Neophyte, map 0 -7965.70 -3979.69'),
+(48198030, 1, 'Eastsea Raider or Eastsea Bombardier, map 0 -7536.90 -5689.20'),
+(48198031, 1, 'Eastsea Raider or Eastsea Bombardier, map 0 -7397.90 -6266.40'),
+(48198032, 1, 'Eastsea Raider or Eastsea Bombardier, map 0 -7734.10 -6276.10'),
+(48198033, 1, 'Ridgeshade Lurker or Ridgeshade Creeper, map 1 -88.12 -4690.85'),
+(48198034, 1, 'Ridgeshade Lurker or Ridgeshade Creeper, map 1 -440.62 -4690.85'),
+(48198035, 1, 'Bristleback Skullcrusher or Bristleback Snortsnout, map 1 -2221.17 653.55'),
+(48198036, 1, 'Blackrock Summoner or Blackrock Tracker, map 0 -8859.22 -2523.00');
+INSERT INTO `pool_members` (`type`, `spawnId`, `poolSpawnId`, `chance`, `description`) VALUES
+(0, 47620112, 48198010, 0, 'Blackthorne Adept'), (0, 48168099, 48198010, 0, 'Blackthorne Cultist'),
+(0, 47620115, 48198011, 0, 'Blackthorne Adept'), (0, 48168103, 48198011, 0, 'Blackthorne Cultist'),
+(0, 47620122, 48198012, 0, 'Blackthorne Adept'), (0, 48168109, 48198012, 0, 'Blackthorne Cultist'),
+(0, 47620128, 48198013, 0, 'Blackthorne Adept'), (0, 48168119, 48198013, 0, 'Blackthorne Cultist'),
+(0, 47620132, 48198014, 0, 'Blackthorne Adept'), (0, 48168126, 48198014, 0, 'Blackthorne Cultist'),
+(0, 47620142, 48198015, 0, 'Blackthorne Adept'), (0, 48168133, 48198015, 0, 'Blackthorne Cultist'),
+(0, 47620147, 48198016, 0, 'Blackthorne Adept'), (0, 48168135, 48198016, 0, 'Blackthorne Cultist'),
+(0, 47620159, 48198017, 0, 'Blackthorne Adept'), (0, 48168153, 48198017, 0, 'Blackthorne Cultist'),
+(0, 47620199, 48198018, 0, 'Blackthorne Adept'), (0, 48168206, 48198018, 0, 'Blackthorne Cultist'),
+(0, 47620206, 48198019, 0, 'Blackthorne Adept'), (0, 48168215, 48198019, 0, 'Blackthorne Cultist'),
+(0, 47620207, 48198020, 0, 'Blackthorne Adept'), (0, 48168217, 48198020, 0, 'Blackthorne Cultist'),
+(0, 47620213, 48198021, 0, 'Blackthorne Adept'), (0, 48168224, 48198021, 0, 'Blackthorne Cultist'),
+(0, 47611151, 48198022, 0, 'Deadwood Den Guardian'), (0, 47611400, 48198022, 0, 'Deadwood Death Mystic'),
+(0, 47611192, 48198023, 0, 'Deadwood Totemic'), (0, 47620070, 48198023, 0, 'Mountain Squallclimber'),
+(0, 47611252, 48198024, 0, 'Deadwood Totemic'), (0, 47611402, 48198024, 0, 'Deadwood Death Mystic'),
+(0, 47611308, 48198025, 0, 'Deadwood Totemic'), (0, 47611467, 48198025, 0, 'Hyjal Owl'),
+(0, 47611368, 48198026, 0, 'Deadwood Totemic'), (0, 47611515, 48198026, 0, 'Hyjal Owl'),
+(0, 47611423, 48198027, 0, 'Eternal Sentry'), (0, 48168022, 48198027, 0, 'Forgotten Soldier'),
+(0, 48151110, 48198028, 0, 'Twilight Neophyte'), (0, 48169103, 48198028, 0, 'Twilight Raider'),
+(0, 48151151, 48198029, 0, 'Twilight Raider'), (0, 48169084, 48198029, 0, 'Twilight Neophyte'),
+(0, 48164137, 48198030, 0, 'Eastsea Raider'), (0, 920004795, 48198030, 0, 'Eastsea Bombardier'),
+(0, 48164149, 48198031, 0, 'Eastsea Raider'), (0, 920004853, 48198031, 0, 'Eastsea Bombardier'),
+(0, 48164151, 48198032, 0, 'Eastsea Raider'), (0, 920004814, 48198032, 0, 'Eastsea Bombardier'),
+(0, 26684923, 48198033, 0, 'Ridgeshade Lurker'), (0, 26685011, 48198033, 0, 'Ridgeshade Creeper'),
+(0, 26684925, 48198034, 0, 'Ridgeshade Lurker'), (0, 26685014, 48198034, 0, 'Ridgeshade Creeper'),
+(0, 920004625, 48198035, 0, 'Bristleback Skullcrusher'), (0, 920095119, 48198035, 0, 'Bristleback Snortsnout'),
+(0, 20017087, 48198036, 0, 'Blackrock Summoner'), (0, 48169331, 48198036, 0, 'Blackrock Tracker');

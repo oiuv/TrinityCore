@@ -70,6 +70,12 @@ public:
         return new npc_lazy_peonAI(creature);
     }
 
+    // A woken peon runs to the nearest lumber pile, kneels there, then chops wood until it goes back to its spot to sleep.
+    // Ported from cMaNGOS (mangos-classic, ScriptDevAI durotar.cpp, GPL-2.0): wake and sleep timers (sleep after 1m20s, own
+    // wake-up after 1m40s-2m), run when woken by a player, kneel at the pile. cMaNGOS walks each peon to its own tree on a
+    // waypoint path; ours have no paths, so they chop at the pile. The old script never took the sleep pose off for good
+    // (the sleep aura was cast again every 5 minutes whatever the peon was doing) and played a one-shot chop every update
+    // instead of the chopping emote state, so a woken peon stood idle at the pile.
     struct npc_lazy_peonAI : public ScriptedAI
     {
         npc_lazy_peonAI(Creature* creature) : ScriptedAI(creature)
@@ -77,29 +83,74 @@ public:
             Initialize();
         }
 
+        enum Points
+        {
+            POINT_LUMBER_PILE   = 1,
+            POINT_SPAWN         = 2
+        };
+
         void Initialize()
         {
-            RebuffTimer = 0;
-            work = false;
+            _wakeTimer = urand(100000, 120000);
+            _sleepTimer = 0;
+            _kneelTimer = 0;
+            _chopTimer = 0;
+            _atPile = false;
         }
 
-        uint32 RebuffTimer;
-        bool work;
+        uint32 _wakeTimer;
+        uint32 _sleepTimer;
+        uint32 _kneelTimer;
+        uint32 _chopTimer;
+        bool _atPile;
 
         void Reset() override
         {
             Initialize();
+            me->SetEmoteState(EMOTE_STATE_NONE);
         }
 
-        void MovementInform(uint32 /*type*/, uint32 id) override
+        void Awaken(bool byPlayer)
         {
-            if (id == 1)
-                work = true;
+            me->RemoveAurasDueToSpell(SPELL_BUFF_SLEEP);
+            me->SetStandState(UNIT_STAND_STATE_STAND);
+            me->SetEmoteState(EMOTE_STATE_NONE);
+            me->SetWalk(!byPlayer);
+            _wakeTimer = 0;
+            _sleepTimer = 80000;
+            _kneelTimer = 0;
+            _chopTimer = 0;
+            _atPile = false;
+            if (GameObject* lumberpile = me->FindNearestGameObject(GO_LUMBERPILE, 20.0f))
+            {
+                float x, y, z;
+                lumberpile->GetContactPoint(me, x, y, z);
+                me->GetMotionMaster()->MovePoint(POINT_LUMBER_PILE, x, y, z);
+            }
+        }
+
+        void MovementInform(uint32 type, uint32 id) override
+        {
+            if (type != POINT_MOTION_TYPE)
+                return;
+
+            if (id == POINT_LUMBER_PILE)
+            {
+                me->SetWalk(true);
+                _atPile = true;
+                _kneelTimer = 500;
+            }
+            else if (id == POINT_SPAWN)
+            {
+                me->SetFacingTo(me->GetHomePosition().GetOrientation());
+                DoCastSelf(SPELL_BUFF_SLEEP);
+                _wakeTimer = urand(100000, 120000);
+            }
         }
 
         void SpellHit(WorldObject* caster, SpellInfo const* spell) override
         {
-            if (spell->Id != SPELL_AWAKEN_PEON)
+            if (spell->Id != SPELL_AWAKEN_PEON || !_wakeTimer)
                 return;
 
             Player* player = caster->ToPlayer();
@@ -107,23 +158,65 @@ public:
             {
                 player->KilledMonsterCredit(me->GetEntry(), me->GetGUID());
                 Talk(SAY_SPELL_HIT, caster);
-                me->RemoveAllAuras();
-                if (GameObject* Lumberpile = me->FindNearestGameObject(GO_LUMBERPILE, 20))
-                    me->GetMotionMaster()->MovePoint(1, Lumberpile->GetPositionX()-1, Lumberpile->GetPositionY(), Lumberpile->GetPositionZ());
+                Awaken(true);
             }
         }
 
         void UpdateAI(uint32 diff) override
         {
-            if (work == true)
-                me->HandleEmoteCommand(EMOTE_ONESHOT_WORK_CHOPWOOD);
-            if (RebuffTimer <= diff)
+            if (_kneelTimer)
             {
-                DoCast(me, SPELL_BUFF_SLEEP);
-                RebuffTimer = 300000; //Rebuff agian in 5 minutes
+                if (_kneelTimer <= diff)
+                {
+                    _kneelTimer = 0;
+                    me->HandleEmoteCommand(EMOTE_ONESHOT_KNEEL);
+                    _chopTimer = 3000;
+                }
+                else
+                    _kneelTimer -= diff;
             }
-            else
-                RebuffTimer -= diff;
+
+            if (_chopTimer)
+            {
+                if (_chopTimer <= diff)
+                {
+                    _chopTimer = 0;
+                    if (_atPile)
+                        me->SetEmoteState(EMOTE_STATE_WORK_CHOPWOOD);
+                }
+                else
+                    _chopTimer -= diff;
+            }
+
+            if (_sleepTimer)
+            {
+                if (_sleepTimer <= diff)
+                {
+                    _sleepTimer = 0;
+                    _kneelTimer = 0;
+                    _chopTimer = 0;
+                    _atPile = false;
+                    me->SetEmoteState(EMOTE_STATE_NONE);
+                    me->SetWalk(true);
+                    me->GetMotionMaster()->MovePoint(POINT_SPAWN, me->GetHomePosition());
+                }
+                else
+                    _sleepTimer -= diff;
+            }
+
+            if (_wakeTimer)
+            {
+                if (_wakeTimer <= diff)
+                    Awaken(false);
+                else
+                {
+                    // asleep: keep the sleep aura on (it also falls off while the peon is unloaded)
+                    if (!me->HasAura(SPELL_BUFF_SLEEP))
+                        DoCastSelf(SPELL_BUFF_SLEEP);
+                    _wakeTimer -= diff;
+                }
+            }
+
             if (!UpdateVictim())
                 return;
         }

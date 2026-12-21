@@ -27,11 +27,10 @@ namespace
 {
     enum ClassicVooneData : uint32
     {
+        // live (EG Link combat logs, 5 kills): Throw Axe 2, Thrash 1 (unarmed), Uppercut and Snap Kick 0.4 a kill;
+        // no Cleave, Mortal Strike or Pummel
         SPELL_SNAPKICK          = 15618,
-        SPELL_CLEAVE            = 15284,
         SPELL_UPPERCUT          = 10966,
-        SPELL_MORTALSTRIKE      = 15708,
-        SPELL_PUMMEL            = 15615,
         SPELL_THROWAXE          = 16075,
         SPELL_UNARMED_PASSIVE   = 16076,
 
@@ -52,10 +51,7 @@ struct classic_boss_warmaster_voone : public ScriptedAI
     void Initialize()
     {
         _snapKickTimer = 8000;
-        _cleaveTimer = 14000;
         _uppercutTimer = 20000;
-        _mortalStrikeTimer = 12000;
-        _pummelTimer = 32000;
         _throwAxeTimer = 1000;
         _axesThrownCount = 0;
     }
@@ -95,42 +91,18 @@ struct classic_boss_warmaster_voone : public ScriptedAI
         if (_snapKickTimer < diff)
         {
             DoCastVictim(SPELL_SNAPKICK);
-            _snapKickTimer = 6000;
+            _snapKickTimer = urand(20000, 25000);   // live 0.4 a kill
         }
         else
             _snapKickTimer -= diff;
 
-        if (_cleaveTimer < diff)
-        {
-            DoCastVictim(SPELL_CLEAVE);
-            _cleaveTimer = 12000;
-        }
-        else
-            _cleaveTimer -= diff;
-
         if (_uppercutTimer < diff)
         {
             DoCastVictim(SPELL_UPPERCUT);
-            _uppercutTimer = 14000;
+            _uppercutTimer = urand(20000, 25000);   // live 0.4 a kill
         }
         else
             _uppercutTimer -= diff;
-
-        if (_mortalStrikeTimer < diff)
-        {
-            DoCastVictim(SPELL_MORTALSTRIKE);
-            _mortalStrikeTimer = 10000;
-        }
-        else
-            _mortalStrikeTimer -= diff;
-
-        if (_pummelTimer < diff)
-        {
-            DoCastVictim(SPELL_PUMMEL);
-            _pummelTimer = 16000;
-        }
-        else
-            _pummelTimer -= diff;
 
         if (!me->HasAura(SPELL_UNARMED_PASSIVE))
         {
@@ -146,10 +118,7 @@ struct classic_boss_warmaster_voone : public ScriptedAI
 
 private:
     uint32 _snapKickTimer;
-    uint32 _cleaveTimer;
     uint32 _uppercutTimer;
-    uint32 _mortalStrikeTimer;
-    uint32 _pummelTimer;
     uint32 _throwAxeTimer;
     uint32 _axesThrownCount;
 };

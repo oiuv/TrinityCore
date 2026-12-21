@@ -72,6 +72,11 @@ struct classic_boss_noxxion : public ScriptedAI
 
     void JustSummoned(Creature* summon) override
     {
+        // 21707's summon properties (61) are an ally category, so the core makes the spawns Noxxion's guardians with his faction, which is
+        // the friendly 35 while he hides: players could not attack them (Discord 12-21, TheOlz). They keep their own (template) faction,
+        // as VMaNGOS summons them.
+        summon->SetFaction(summon->GetCreatureTemplate()->faction);
+
         Unit* target = me->GetVictim();
         if (!target)
             target = SelectTarget(SelectTargetMethod::Random, 0);

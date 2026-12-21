@@ -310,3 +310,8 @@ RegisterPanel.DiscordUrl = ""
 #        Default:     "" - the built-in page
 
 RegisterPanel.WebRoot = ""
+
+# Rotate installed backgrounds/<scene>/background.jpg and background.mp4 by browser
+# local hour. With no scenes installed the original single background still applies.
+# Set to 0 to use only the single background in WebRoot.
+RegisterPanel.Background.Hourly = 1

@@ -31,9 +31,10 @@ namespace
     enum ClassicRavenianSpells : uint32
     {
         SPELL_TRAMPLE           = 15550,
-        SPELL_CLEAVE            = 20691,
-        SPELL_SUNDERINCLEAVE    = 25174,
-        SPELL_KNOCKAWAY         = 10101
+        // live ids (EG Link combat logs, 9 kills: Trample 2.8, Knock Away 1.8, Sundering Cleave 1.4, Cleave 1.0 a kill)
+        SPELL_CLEAVE            = 15584,
+        SPELL_SUNDERINCLEAVE    = 17963,
+        SPELL_KNOCKAWAY         = 18670
     };
 }
 
@@ -48,7 +49,7 @@ struct classic_boss_the_ravenian : public ScriptedAI
     {
         _trampleTimer = 24000;
         _cleaveTimer = 15000;
-        _sunderingCleaveTimer = 40000;
+        _sunderingCleaveTimer = 15000;
         _knockAwayTimer = 32000;
     }
 
@@ -79,7 +80,7 @@ struct classic_boss_the_ravenian : public ScriptedAI
         if (_cleaveTimer < diff)
         {
             DoCastVictim(SPELL_CLEAVE);
-            _cleaveTimer = 7000;
+            _cleaveTimer = urand(15000, 20000);
         }
         else
             _cleaveTimer -= diff;

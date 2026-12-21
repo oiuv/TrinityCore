@@ -22,6 +22,7 @@
 #include "ScriptMgr.h"
 #include "AreaTrigger.h"
 #include "CellImpl.h"
+#include "ClassicRage.h"
 #include "ClassicVanillaAoe.h"
 #include "Creature.h"
 #include "Item.h"
@@ -1733,15 +1734,27 @@ class classic_spell_sha_lightning_shield : public AuraScript
 // 8515, 10609, 10612 - Windfury Totem (passive, ranks 1-3); 8230, 8250, 10521, 15036 - Flametongue Totem (passive, ranks 1-4): the totem's area aura on
 // the party members. The client data has no trigger spell on these effects: the Windfury ones carry the Windfury Totem attack spell (8516, 10608, 10610)
 // in the base points of the effect, Flametongue rank 1, 3 and 4 the proc spell (8253, 10523, 16389) there and rank 2 (8250) nothing at all, so the party
-// members' melee hits cast nothing and neither totem did anything. Windfury grants the member 1 extra attack (the spell is a self buff), Flametongue
-// casts its proc spell (fire damage by weapon speed, classic_spell_sha_flametongue_proc) on the target of the hit.
+// members' melee hits cast nothing and neither totem did anything. Flametongue casts its proc spell (fire damage by weapon speed,
+// classic_spell_sha_flametongue_proc) on the target of the hit.
+//
+// Windfury's attack spell is a main-hand weapon strike at the enemy (SPELL_EFFECT_WEAPON_DAMAGE, TARGET_UNIT_TARGET_ENEMY,
+// SPELL_ATTR3_REQUIRES_MAIN_HAND_WEAPON); it used to be cast at the member, so it failed its target check and nothing happened. It is cast at the
+// target of the hit now. Only rank 3's strike adds attack power, 246 (effect 1), as weapon damage at the main hand's speed, as the attack power
+// itself would add it; ranks 1 and 2 add none (wowsims/forever, MIT, docs/evidence EV-0002 and EV-0008: live logs after the hotfix).
+// WoW Forever hotfixes of 11, 13 and 17 Nov 2026: "Windfury Totem was not granting its increase to attack power on the attack";
+// "activated by all melee abilities even if it doesn't involve your main hand weapon" ("Strikes from abilities that involve
+// your offhand weapon like Whirlwind or Mutilate do not have a chance to activate Windfury. The main-hand strike from those abilities still
+// does"); "Mutilate and Execute would have an extra attempt"; "Shield Slam, Shield Bash, and Shieldworn empowered Holy Strikes could attempt to
+// activate Windfury Totem". So: no off-hand strike rolls it, a spell that needs a shield or a Holy Strike struck with the shield (Shieldsworn)
+// does not, a strike triggered by a cast that already rolled does not (Execute's damage spell, Mutilate's strikes), and the strike itself
+// does not roll it again. Its 20% chance and 0.1 s proc cooldown are the client's (SpellAuraOptions). Its rage: classic_spell_sha_windfury_totem_attack.
 class classic_spell_sha_weapon_totem_aura : public AuraScript
 {
     struct TotemProc
     {
         uint32 AuraSpellId;
         uint32 ProcSpellId;
-        bool OnSelf;
+        bool Windfury;
     };
 
     static constexpr TotemProc Procs[] =
@@ -1750,12 +1763,40 @@ class classic_spell_sha_weapon_totem_aura : public AuraScript
         { 8230,  8253,  false }, { 8250,  8248,  false }, { 10521, 10523, false }, { 15036, 16389, false }   // Flametongue Totem
     };
 
+    static constexpr uint32 SPELL_PAL_SHIELDSWORN = 1328544;
+    static constexpr uint32 SPELL_SHA_WINDFURY_TOTEM_R3 = 10612;
+
     static TotemProc const* Find(uint32 auraSpellId)
     {
         for (TotemProc const& proc : Procs)
             if (proc.AuraSpellId == auraSpellId)
                 return &proc;
         return nullptr;
+    }
+
+    static bool IsWindfuryStrike(uint32 spellId)
+    {
+        return spellId == 8516 || spellId == 10608 || spellId == 10610;
+    }
+
+    static bool IsHolyStrike(uint32 spellId)
+    {
+        switch (spellId)
+        {
+            case 678: case 679: case 680: case 1866: case 2495: case 5569: case 10332: case 10333:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static bool HasShieldOn(Unit const* unit)
+    {
+        Player const* player = unit->ToPlayer();
+        if (!player)
+            return false;
+        Item const* offhand = player->GetUseableItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND);
+        return offhand && !offhand->IsBroken() && offhand->GetTemplate()->GetInventoryType() == INVTYPE_SHIELD;
     }
 
     bool Validate(SpellInfo const* spellInfo) override
@@ -1767,7 +1808,35 @@ class classic_spell_sha_weapon_totem_aura : public AuraScript
     // melee hits only: the 1.60 data lets a spell hit of the party member proc these auras too
     bool CheckProc(ProcEventInfo& eventInfo)
     {
-        return (eventInfo.GetTypeMask() & PROC_FLAG_DEAL_MELEE_SWING) || (eventInfo.GetTypeMask() & PROC_FLAG_DEAL_MELEE_ABILITY);
+        if (!(eventInfo.GetTypeMask() & PROC_FLAG_DEAL_MELEE_SWING) && !(eventInfo.GetTypeMask() & PROC_FLAG_DEAL_MELEE_ABILITY))
+            return false;
+
+        TotemProc const* proc = Find(GetSpellInfo()->Id);
+        if (!proc->Windfury)
+            return true;
+
+        if (DamageInfo const* damage = eventInfo.GetDamageInfo(); damage && damage->GetAttackType() == OFF_ATTACK)
+            return false;
+
+        SpellInfo const* spellInfo = eventInfo.GetSpellInfo();
+        if (!spellInfo)
+            return true;   // a white main-hand swing
+
+        if (IsWindfuryStrike(spellInfo->Id))
+            return false;
+        if (spellInfo->EquippedItemClass == ITEM_CLASS_ARMOR && (spellInfo->EquippedItemSubClassMask & (1 << ITEM_SUBCLASS_ARMOR_SHIELD)))
+            return false;   // Shield Slam, Shield Bash
+        if (IsHolyStrike(spellInfo->Id) && eventInfo.GetActor()->HasAura(SPELL_PAL_SHIELDSWORN) && HasShieldOn(eventInfo.GetActor()))
+            return false;
+
+        // a strike another cast triggered (Execute's damage spell, Mutilate's strikes) has no roll of its own when that cast rolled
+        if (Spell const* spell = eventInfo.GetProcSpell())
+        {
+            if (!spell->m_originalCastId.IsEmpty() && spell->m_originalCastId == _lastRolledCast)
+                return false;
+            _lastRolledCast = spell->m_castId;
+        }
+        return true;
     }
 
     void HandleProc(AuraEffect const* aurEff, ProcEventInfo& eventInfo)
@@ -1776,17 +1845,64 @@ class classic_spell_sha_weapon_totem_aura : public AuraScript
 
         TotemProc const* proc = Find(GetSpellInfo()->Id);
         Unit* member = GetTarget();
-        Unit* target = proc->OnSelf ? member : eventInfo.GetActionTarget();
-        if (!target || !target->IsAlive())
+        Unit* target = eventInfo.GetActionTarget();
+        if (!target || !target->IsAlive() || target == member)
             return;
 
-        member->CastSpell(target, proc->ProcSpellId, CastSpellExtraArgs(aurEff));
+        CastSpellExtraArgs args(aurEff);
+        if (proc->Windfury && proc->AuraSpellId == SPELL_SHA_WINDFURY_TOTEM_R3)
+            if (AuraEffect const* attackPower = GetAura()->GetEffect(EFFECT_1))
+                args.AddSpellBP0(int32(float(attackPower->GetAmount()) / 14.0f * member->GetAPMultiplier(BASE_ATTACK, false)));
+
+        member->CastSpell(target, proc->ProcSpellId, args);
     }
 
     void Register() override
     {
         DoCheckProc += AuraCheckProcFn(classic_spell_sha_weapon_totem_aura::CheckProc);
         OnEffectProc += AuraEffectProcFn(classic_spell_sha_weapon_totem_aura::HandleProc, EFFECT_0, SPELL_AURA_PROC_TRIGGER_SPELL);
+    }
+
+    ObjectGuid _lastRolledCast;
+};
+
+// 8516, 10608, 10610 - Windfury Totem (the strike): WoW Forever hotfix of 17 Nov 2026: "Fixed an issue causing Windfury Totem extra attacks to
+// not generate Rage." A weapon strike spell gives no rage of its own; it gives what a main-hand white hit would: by weapon speed under
+// Classic.ForeverRage (doubled on a critical strike), else from the damage (Unit::RewardClassicRage). The power update is sent here: a white
+// hit's rage rides in its swing packet, a spell has none.
+class classic_spell_sha_windfury_totem_attack : public SpellScript
+{
+    void HandleRage()
+    {
+        Player* caster = GetCaster()->ToPlayer();
+        if (!caster || caster->GetPowerType() != POWER_RAGE || GetHitDamage() <= 0)
+            return;
+
+        float rage = 0.0f;
+        if (sWorld->getBoolConfig(CONFIG_CLASSIC_FOREVER_RAGE))
+        {
+            float speedSec = float(caster->GetBaseAttackTime(BASE_ATTACK)) / 1000.0f;
+            bool twoHand = false;
+            if (Item const* weapon = caster->GetWeaponForAttack(BASE_ATTACK, true))
+            {
+                twoHand = weapon->GetTemplate()->GetInventoryType() == INVTYPE_2HWEAPON;
+                speedSec = float(weapon->GetTemplate()->GetDelay()) / 1000.0f;
+            }
+            rage = ClassicRage::ForeverSwingRage(speedSec, sWorld->getFloatConfig(twoHand ? CONFIG_CLASSIC_FOREVER_RAGE_TWO_HAND
+                : CONFIG_CLASSIC_FOREVER_RAGE_ONE_HAND), IsHitCrit(), false, 0.0f);
+        }
+        else
+            rage = ClassicRage::RageFromDamage(float(GetHitDamage()), float(caster->GetLevel()), true);
+
+        AddPct(rage, caster->GetTotalAuraModifier(SPELL_AURA_MOD_RAGE_FROM_DAMAGE_DEALT));
+        rage *= sWorld->getRate(RATE_POWER_RAGE_INCOME);
+        if (rage > 0.0f)
+            caster->ModifyPower(POWER_RAGE, int32(rage * 10), true);
+    }
+
+    void Register() override
+    {
+        AfterHit += SpellHitFn(classic_spell_sha_windfury_totem_attack::HandleRage);
     }
 };
 
@@ -1870,5 +1986,6 @@ void AddSC_classic_talents_mage_shaman()
     RegisterSpellScript(classic_spell_sha_ancestral_guidance);
     RegisterSpellScript(classic_spell_sha_lightning_shield);
     RegisterSpellScript(classic_spell_sha_weapon_totem_aura);
+    RegisterSpellScript(classic_spell_sha_windfury_totem_attack);
     RegisterSpellScript(classic_spell_sha_ancestral_healing);
 }

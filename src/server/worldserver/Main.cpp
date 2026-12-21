@@ -37,6 +37,7 @@
 #include "MapManager.h"
 #include "Memory.h"
 #include "Metric.h"
+#include "MySQLConnection.h"
 #include "MySQLThreading.h"
 #include "OpenSSLCrypto.h"
 #include "OutdoorPvP/OutdoorPvPMgr.h"
@@ -116,10 +117,14 @@ public:
     static void Handler(std::weak_ptr<FreezeDetector> freezeDetectorRef, boost::system::error_code const& error);
 
 private:
+    // A database call waiting this long is the database not answering, not a slow query
+    static constexpr uint32 DatabaseWaitIsOutageMs = 5 * IN_MILLISECONDS;
+
     Trinity::Asio::DeadlineTimer _timer;
     uint32 _worldLoopCounter;
     uint32 _lastChangeMsTime;
     uint32 _maxCoreStuckTimeInMs;
+    uint32 _lastDatabaseWaitLog = 0;
 };
 
 void SignalHandler(boost::system::error_code const& error, int signalNumber);
@@ -652,8 +657,27 @@ void FreezeDetector::Handler(std::weak_ptr<FreezeDetector> freezeDetectorRef, bo
                 uint32 msTimeDiff = getMSTimeDiff(freezeDetector->_lastChangeMsTime, curtime);
                 if (msTimeDiff > freezeDetector->_maxCoreStuckTimeInMs)
                 {
-                    TC_LOG_ERROR("server.worldserver", "World Thread hangs for {} ms, forcing a crash!", msTimeDiff);
-                    ABORT_MSG("World Thread hangs for %u ms, forcing a crash!", msTimeDiff);
+                    // A database call that has waited this long means the database is gone (a restart, a failover, a network
+                    // cut), and the world thread is waiting on it, directly or behind a thread that is. MySQLConnection
+                    // reconnects for up to Database.OutageTime and stops the server itself after that, so wait for it: the
+                    // realm then resumes where it was, instead of crashing and taking a minute or more to start again.
+                    uint32 const databaseWait = MySQLConnection::GetLongestWaitMs();
+                    if (databaseWait >= DatabaseWaitIsOutageMs
+                        && databaseWait <= MySQLConnection::GetOutageTimeMs() + freezeDetector->_maxCoreStuckTimeInMs)
+                    {
+                        if (getMSTimeDiff(freezeDetector->_lastDatabaseWaitLog, curtime) >= 10 * IN_MILLISECONDS)
+                        {
+                            TC_LOG_ERROR("server.worldserver", "World Thread hangs for {} ms while the database has not answered for {} ms: "
+                                "waiting for it to come back (Database.OutageTime {} s).", msTimeDiff, databaseWait,
+                                MySQLConnection::GetOutageTimeMs() / IN_MILLISECONDS);
+                            freezeDetector->_lastDatabaseWaitLog = curtime;
+                        }
+                    }
+                    else
+                    {
+                        TC_LOG_ERROR("server.worldserver", "World Thread hangs for {} ms, forcing a crash!", msTimeDiff);
+                        ABORT_MSG("World Thread hangs for %u ms, forcing a crash!", msTimeDiff);
+                    }
                 }
             }
 

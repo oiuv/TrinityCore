@@ -20,6 +20,7 @@
 #include "DatabaseEnv.h"
 #include "DBUpdater.h"
 #include "Log.h"
+#include "MySQLConnection.h"
 
 #include <mysqld_error.h>
 
@@ -27,6 +28,9 @@ DatabaseLoader::DatabaseLoader(std::string const& logger, uint32 const defaultUp
     : _logger(logger), _autoSetup(sConfigMgr->GetBoolDefault("Updates.AutoSetup", true)),
     _updateFlags(sConfigMgr->GetIntDefault("Updates.EnableDatabases", defaultUpdateMask))
 {
+    MySQLConnection::SetTimeouts(
+        sConfigMgr->GetIntDefault("Database.ConnectTimeout", 5),
+        sConfigMgr->GetIntDefault("Database.OutageTime", 300));
 }
 
 template <class T>

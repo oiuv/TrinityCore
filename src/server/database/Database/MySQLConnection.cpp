@@ -30,6 +30,88 @@
 #include <errmsg.h>
 #include "MySQLWorkaround.h"
 #include <mysqld_error.h>
+#include <algorithm>
+#include <atomic>
+
+namespace
+{
+    std::atomic<uint32> ConnectTimeout{ 5 };
+    std::atomic<uint32> OutageTime{ 300 };
+
+    // Each thread's database call in progress: when it started (getMSTime, never 0), or 0. Threads register their slot once,
+    // and a call only stores into its own slot, so a query costs two relaxed stores; GetLongestWaitMs reads every slot.
+    struct WaitSlots
+    {
+        std::mutex Lock;
+        std::vector<std::shared_ptr<std::atomic<uint32>>> Slots;
+    };
+
+    WaitSlots& GetWaitSlots()
+    {
+        static WaitSlots slots;
+        return slots;
+    }
+
+    std::atomic<uint32>& ThisThreadWaitSlot()
+    {
+        thread_local std::shared_ptr<std::atomic<uint32>> slot = []
+        {
+            auto newSlot = std::make_shared<std::atomic<uint32>>(0);
+            WaitSlots& slots = GetWaitSlots();
+            std::scoped_lock lock(slots.Lock);
+            slots.Slots.push_back(newSlot);
+            return newSlot;
+        }();
+        return *slot;
+    }
+
+    // Marks this thread as waiting on the database for its lifetime; a nested call (a retry, a reconnect) keeps the outer start
+    class DatabaseWait
+    {
+    public:
+        DatabaseWait() : _slot(ThisThreadWaitSlot()), _outer(_slot.load(std::memory_order_relaxed) == 0)
+        {
+            if (_outer)
+                _slot.store(std::max<uint32>(getMSTime(), 1), std::memory_order_relaxed);
+        }
+
+        ~DatabaseWait()
+        {
+            if (_outer)
+                _slot.store(0, std::memory_order_relaxed);
+        }
+
+        DatabaseWait(DatabaseWait const&) = delete;
+        DatabaseWait& operator=(DatabaseWait const&) = delete;
+
+    private:
+        std::atomic<uint32>& _slot;
+        bool _outer;
+    };
+}
+
+void MySQLConnection::SetTimeouts(uint32 connectTimeout, uint32 outageTime)
+{
+    ConnectTimeout = connectTimeout;
+    OutageTime = outageTime;
+}
+
+uint32 MySQLConnection::GetOutageTimeMs()
+{
+    return OutageTime * IN_MILLISECONDS;
+}
+
+uint32 MySQLConnection::GetLongestWaitMs()
+{
+    uint32 const now = getMSTime();
+    uint32 longest = 0;
+    WaitSlots& slots = GetWaitSlots();
+    std::scoped_lock lock(slots.Lock);
+    for (std::shared_ptr<std::atomic<uint32>> const& slot : slots.Slots)
+        if (uint32 const since = slot->load(std::memory_order_relaxed))
+            longest = std::max(longest, getMSTimeDiff(since, now));
+    return longest;
+}
 
 MySQLConnectionInfo::MySQLConnectionInfo(std::string const& infoString)
 {
@@ -99,10 +181,12 @@ uint32 MySQLConnection::Open()
 
     int port = 0;
     char const* unix_socket = nullptr;
-    //unsigned int timeout = 10;
 
     mysql_options(mysqlInit, MYSQL_SET_CHARSET_NAME, "utf8mb4");
-    //mysql_options(mysqlInit, MYSQL_OPT_READ_TIMEOUT, (char const*)&timeout);
+    // Bounds each reconnect attempt while the database is unreachable (packets dropped, not refused): without it one attempt
+    // waits until TCP gives up. 0 leaves the library's default.
+    if (unsigned int const connectTimeout = ConnectTimeout)
+        mysql_options(mysqlInit, MYSQL_OPT_CONNECT_TIMEOUT, (char const*)&connectTimeout);
     if (m_connectionInfo.host != ".")
     {
         port = Trinity::StringTo<int32>(m_connectionInfo.port_or_socket).value_or(0);
@@ -191,6 +275,8 @@ bool MySQLConnection::Execute(char const* sql)
     if (!m_Mysql)
         return false;
 
+    DatabaseWait wait;
+
     {
         uint32 _s = getMSTime();
 
@@ -221,6 +307,8 @@ bool MySQLConnection::Execute(PreparedStatementBase* stmt)
 {
     if (!m_Mysql)
         return false;
+
+    DatabaseWait wait;
 
     uint32 index = stmt->GetIndex();
 
@@ -277,6 +365,8 @@ bool MySQLConnection::_Query(PreparedStatementBase* stmt, MySQLPreparedStatement
     if (!m_Mysql)
         return false;
 
+    DatabaseWait wait;
+
     uint32 index = stmt->GetIndex();
 
     MySQLPreparedStatement* m_mStmt = GetPreparedStatement(index);
@@ -331,6 +421,7 @@ ResultSet* MySQLConnection::Query(char const* sql)
     if (!sql)
         return nullptr;
 
+    DatabaseWait wait;
     MySQLResult* result = nullptr;
     MySQLField* fields = nullptr;
     uint64 rowCount = 0;
@@ -346,6 +437,8 @@ bool MySQLConnection::_Query(const char* sql, MySQLResult** pResult, MySQLField*
 {
     if (!m_Mysql)
         return false;
+
+    DatabaseWait wait;
 
     {
         uint32 _s = getMSTime();
@@ -425,6 +518,8 @@ int MySQLConnection::ExecuteTransaction(std::shared_ptr<TransactionBase> transac
     std::vector<TransactionData> const& queries = transaction->m_queries;
     if (queries.empty())
         return -1;
+
+    DatabaseWait wait;
 
     // A connection lost before the COMMIT was sent leaves nothing applied (the server rolls the open transaction back), so the whole
     // transaction is run again on the new connection. The queries are only cleaned up by the callers once it is all done.
@@ -507,6 +602,8 @@ size_t MySQLConnection::EscapeString(char* to, const char* from, size_t length)
 
 void MySQLConnection::Ping()
 {
+    DatabaseWait wait;
+
     // A connection left without a handle (a reconnect that failed) crashed in mysql_ping(nullptr): reconnect it instead.
     if (!m_Mysql)
     {
@@ -608,6 +705,7 @@ void MySQLConnection::PrepareStatement(uint32 index, std::string_view sql, Conne
 
 PreparedResultSet* MySQLConnection::Query(PreparedStatementBase* stmt)
 {
+    DatabaseWait wait;  // also covers fetching the rows (PreparedResultSet)
     MySQLPreparedStatement* mysqlStmt = nullptr;
     MySQLResult* result = nullptr;
     uint64 rowCount = 0;
@@ -623,13 +721,14 @@ PreparedResultSet* MySQLConnection::Query(PreparedStatementBase* stmt)
     return new PreparedResultSet(mysqlStmt->GetSTMT(), result, rowCount, fieldCount);
 }
 
-bool MySQLConnection::_HandleMySQLErrno(uint32 errNo, uint8 attempts /*= 15*/)
+bool MySQLConnection::_HandleMySQLErrno(uint32 errNo)
 {
     switch (errNo)
     {
         case CR_SERVER_GONE_ERROR:
         case CR_SERVER_LOST:
         case CR_SERVER_LOST_EXTENDED:
+        case ER_SERVER_SHUTDOWN:    // a clean MySQL shutdown answers the query in progress with 1053: the connection is going away too
         {
             if (m_Mysql)
             {
@@ -646,49 +745,51 @@ bool MySQLConnection::_HandleMySQLErrno(uint32 errNo, uint8 attempts /*= 15*/)
         {
             TC_LOG_INFO("sql.sql", "Attempting to reconnect to the MySQL server...");
 
+            DatabaseWait wait;
             m_reconnecting = true;
 
-            uint32 const lErrno = Open();
-            if (!lErrno)
+            // Keep trying for Database.OutageTime: a database restart or failover, or a network cut, of a few minutes is
+            // ridden out, and the world server's freeze detector waits for this rather than crashing (FreezeDetector::Handler).
+            uint32 const start = getMSTime();
+            for (uint32 attempt = 1; ; ++attempt)
             {
-                // Don't remove 'this' pointer unless you want to skip loading all prepared statements...
-                if (!this->PrepareStatements())
+                // Try again whatever the failed attempt answered. Passing its errno on gave up on any error not listed here:
+                // while the MySQL container restarts its host name does not resolve (CR_UNKNOWN_HOST 2005), that fell to
+                // "Unhandled MySQL errno", and the connection stayed open with no handle until a ping or escape on it crashed
+                // (live segfaults in mysql_ping / mysql_real_escape_string on a null MYSQL*).
+                uint32 const lErrno = Open();
+                if (!lErrno)
                 {
-                    TC_LOG_FATAL("sql.sql", "Could not re-prepare statements!");
+                    // Don't remove 'this' pointer unless you want to skip loading all prepared statements...
+                    if (!this->PrepareStatements())
+                    {
+                        TC_LOG_FATAL("sql.sql", "Could not re-prepare statements!");
+                        std::this_thread::sleep_for(std::chrono::seconds(10));
+                        ABORT();
+                    }
+
+                    TC_LOG_INFO("sql.sql", "Successfully reconnected to {} @{}:{} ({}) after {} attempt(s) in {} ms.",
+                        m_connectionInfo.database, m_connectionInfo.host, m_connectionInfo.port_or_socket,
+                        (m_connectionFlags & CONNECTION_ASYNC) ? "asynchronous" : "synchronous", attempt, getMSTimeDiff(start, getMSTime()));
+
+                    m_reconnecting = false;
+                    return true;
+                }
+
+                uint32 const elapsed = getMSTimeDiff(start, getMSTime());
+                if (elapsed >= GetOutageTimeMs())
+                {
+                    // Shut down the server when the mysql server isn't reachable for some time
+                    TC_LOG_FATAL("sql.sql", "Failed to reconnect to the MySQL server in {} s (Database.OutageTime), "
+                                 "terminating the server to prevent data corruption!", elapsed / IN_MILLISECONDS);
+
                     std::this_thread::sleep_for(std::chrono::seconds(10));
                     ABORT();
                 }
 
-                TC_LOG_INFO("sql.sql", "Successfully reconnected to {} @{}:{} ({}).",
-                    m_connectionInfo.database, m_connectionInfo.host, m_connectionInfo.port_or_socket,
-                        (m_connectionFlags & CONNECTION_ASYNC) ? "asynchronous" : "synchronous");
-
-                m_reconnecting = false;
-                return true;
-            }
-
-            if ((--attempts) == 0)
-            {
-                // Shut down the server when the mysql server isn't
-                // reachable for some time
-                TC_LOG_FATAL("sql.sql", "Failed to reconnect to the MySQL server, "
-                             "terminating the server to prevent data corruption!");
-
-                // We could also initiate a shutdown through using std::raise(SIGTERM)
-                std::this_thread::sleep_for(std::chrono::seconds(10));
-                ABORT();
-            }
-            else
-            {
-                // It's possible this attempted reconnect throws 2006 at us.
-                // To prevent crazy recursive calls, sleep here.
-                std::this_thread::sleep_for(std::chrono::seconds(3)); // Sleep 3 seconds
-                // Try to reconnect again whatever the failed attempt answered. Passing its errno on gave up on any error not
-                // listed here: while the MySQL container restarts its host name does not resolve (CR_UNKNOWN_HOST 2005), that
-                // fell to "Unhandled MySQL errno", and the connection stayed open with no handle until a ping or escape on it
-                // crashed (live segfaults in mysql_ping / mysql_real_escape_string on a null MYSQL*).
-                TC_LOG_ERROR("sql.sql", "Reconnect attempt failed with MySQL errno {}, {} attempt(s) left.", lErrno, uint32(attempts));
-                return _HandleMySQLErrno(CR_CONN_HOST_ERROR, attempts); // Call self (recursive)
+                TC_LOG_ERROR("sql.sql", "Reconnect attempt {} failed with MySQL errno {}; trying again for up to {} more s.",
+                    attempt, lErrno, (GetOutageTimeMs() - elapsed) / IN_MILLISECONDS);
+                std::this_thread::sleep_for(std::chrono::seconds(3));
             }
         }
 

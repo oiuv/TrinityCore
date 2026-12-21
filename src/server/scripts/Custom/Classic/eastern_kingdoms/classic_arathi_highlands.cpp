@@ -31,6 +31,7 @@
 #include "Random.h"
 #include "ScriptedCreature.h"
 #include "ScriptedEscortAI.h"
+#include "TaskScheduler.h"
 #include "TemporarySummon.h"
 #include "classic_script_text.h"
 #include <iterator>
@@ -188,6 +189,7 @@ struct classic_npc_professor_phizzlethorpe : public EscortAI
 enum ShakesOBreen
 {
     QUEST_DEATH_FROM_BELOW     = 667,
+    QUEST_SUNKEN_TREASURE_4    = 670,
 
     NPC_DAGGERSPINE_RAIDER     = 2595,
     NPC_DAGGERSPINE_SORCERESS  = 2596,
@@ -195,6 +197,7 @@ enum ShakesOBreen
     BREEN_YELL_1               = 6372,
     NAGA_YELL_1                = 854,
     BREEN_SAY_2                = 863,
+    BREEN_SAY_SUNKEN_TREASURE  = 857,
 };
 
 float const NagaCoord[4][4] =
@@ -240,6 +243,19 @@ struct classic_npc_shakes_o_breen : public ScriptedAI
         me->ReplaceAllNpcFlags(UNIT_NPC_FLAG_NONE);
         me->GetMotionMaster()->MoveIdle();
         me->SetFacingTo(2.67f);
+    }
+
+    // VMaNGOS quest_end_scripts 670: a second after the hand-in Shakes calls the player back for the next quest
+    void OnQuestReward(Player* player, Quest const* quest, LootItemType /*type*/, uint32 /*opt*/) override
+    {
+        if (quest->GetQuestId() != QUEST_SUNKEN_TREASURE_4)
+            return;
+
+        ObjectGuid playerGuid = player->GetGUID();
+        _scheduler.Schedule(1s, [this, playerGuid](TaskContext /*context*/)
+        {
+            ClassicScriptText(BREEN_SAY_SUNKEN_TREASURE, me, ObjectAccessor::GetPlayer(*me, playerGuid));
+        });
     }
 
     void DoSummon(uint32 entry, uint8 index)
@@ -348,6 +364,8 @@ struct classic_npc_shakes_o_breen : public ScriptedAI
 
     void UpdateAI(uint32 diff) override
     {
+        _scheduler.Update(diff);
+
         if (_eventActive)
         {
             // npc_escortAI base check: player/group out of range (100 yd) while out of combat -> quest failed, despawn
@@ -430,6 +448,7 @@ private:
 
     ObjectGuid _playerGUID;
     std::set<ObjectGuid> _pendingNagas;
+    TaskScheduler _scheduler;
     uint8 _waveId;
     uint8 _nagaAlive;
     uint32 _eventTimer;
