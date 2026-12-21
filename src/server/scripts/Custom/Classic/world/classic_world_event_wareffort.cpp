@@ -360,9 +360,8 @@ private:
 };
 
 // VMaNGOS uses this AI only in Silithus; elsewhere (e.g. Orgrimmar) the creature keeps CreatureEventAI.
-// Returning nullptr lets TC pick the default AI for other zones.
-// TODO(classic): the non-Silithus Saurfang loses its EventAI/SmartAI because the generated SQL clears AIName for
-// every creature using this script name.
+// Returning nullptr lets TC pick the AIName AI for other zones: entry 14720 has AIName SmartAI, so the Orgrimmar
+// Saurfang runs his SmartAI rows (combat, The Lord of Blackrock 7784 hand-in speech) and only the Silithus one runs this.
 static classic_npc_aqwar_saurfang* GetAI_classic_npc_aqwar_saurfang(Creature* creature)
 {
     if (creature->GetMap()->GetZoneId(creature->GetPhaseShift(), creature->GetPosition()) == AQWAR_ZONE_SILITHUS)

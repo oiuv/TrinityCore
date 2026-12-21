@@ -26,9 +26,9 @@ namespace
 {
     enum ClassicVoshgajinSpells : uint32
     {
-        SPELL_CURSEOFBLOOD = 24673,
-        SPELL_HEX          = 16708,
-        SPELL_CLEAVE       = 20691
+        // live (EG Link combat logs, 5 kills): Hex 16097 1.4 a kill, Curse of Blood 16098 once; no Cleave
+        SPELL_CURSEOFBLOOD = 16098,
+        SPELL_HEX          = 16097
     };
 }
 
@@ -43,7 +43,6 @@ struct classic_boss_shadow_hunter_voshgajin : public ScriptedAI
     {
         _curseOfBloodTimer = 2000;
         _hexTimer          = 8000;
-        _cleaveTimer       = 14000;
     }
 
     void Reset() override
@@ -74,20 +73,11 @@ struct classic_boss_shadow_hunter_voshgajin : public ScriptedAI
         }
         else
             _hexTimer -= diff;
-
-        if (_cleaveTimer < diff)
-        {
-            DoCastVictim(SPELL_CLEAVE);
-            _cleaveTimer = 7000;
-        }
-        else
-            _cleaveTimer -= diff;
     }
 
 private:
     uint32 _curseOfBloodTimer;
     uint32 _hexTimer;
-    uint32 _cleaveTimer;
 };
 
 void AddSC_classic_boss_shadow_hunter_voshgajin()

@@ -1279,6 +1279,9 @@ void GameEventMgr::GameEventSpawn(int16 event_id)
     {
         if (PoolTemplateData const* poolTemplate = sPoolMgr->GetPoolTemplate(*itr))
         {
+            // maps of this id created later spawn the pool themselves (PoolMgr::InitPoolsForMap)
+            sPoolMgr->SetEventPoolSpawned(*itr, true);
+
             sMapMgr->DoForAllMapsWithMapId(poolTemplate->MapId, [&itr](Map* map)
             {
                 sPoolMgr->SpawnPool(map->GetPoolData(), *itr);
@@ -1363,6 +1366,8 @@ void GameEventMgr::GameEventUnspawn(int16 event_id)
     {
         if (PoolTemplateData const* poolTemplate = sPoolMgr->GetPoolTemplate(*itr))
         {
+            sPoolMgr->SetEventPoolSpawned(*itr, false);
+
             sMapMgr->DoForAllMapsWithMapId(poolTemplate->MapId, [&itr](Map* map)
             {
                 sPoolMgr->DespawnPool(map->GetPoolData(), *itr, true);

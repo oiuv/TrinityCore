@@ -1792,11 +1792,10 @@ struct classic_naxxramas_gargoyle_ai : public ScriptedAI
 
         if (me->GetHealthPct() < 30.0f && !me->IsNonMeleeSpellCast(false) && !me->HasAura(SPELL_NAXX_GARGOYLE_STONESKIN))
         {
+            // Stoneskin has a cast time and can be interrupted, so the aura comes only from the finished cast (playerbots issue #50:
+            // a second, triggered cast here applied it at once and kicks and stuns did nothing).
             if (DoCastSelf(SPELL_NAXX_GARGOYLE_STONESKIN) == SPELL_CAST_OK)
-            {
-                me->CastSpell(me, SPELL_NAXX_GARGOYLE_STONESKIN, true);
                 ClassicScriptText(BCT_NAXX_STRANGE_NOISE, me);
-            }
         }
 
         if (m_uiAcidVolleyTimer < diff && !me->IsNonMeleeSpellCast(false))

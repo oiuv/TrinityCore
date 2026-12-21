@@ -26,6 +26,7 @@
 #include "QuestDef.h"
 #include "ScriptedEscortAI.h"
 #include "ScriptedGossip.h"
+#include "SpellScript.h"
 #include "ThreatManager.h"
 #include "classic_script_text.h"
 #include <iterator>
@@ -404,8 +405,58 @@ struct classic_npc_mikhail : public ScriptedAI
     }
 };
 
+/*######
+## classic_spell_goaz_stone (1307423)
+######*/
+
+enum GoazStone
+{
+    NPC_GOAZ_WARDER         = 270892
+};
+
+constexpr float GOAZ_STONE_WAKE_RANGE = 40.0f;
+
+// Goaz Stone (item 279996) for Understanding Our Present 98216: "Read this here final passage on the stone and see what happens!
+// If I'm right, you'll activate the thing. Take it out if so". The spell is a dummy on the reader with no script data of its own,
+// so the reading wakes the nearest dormant Goaz Warder, which turns on the reader. A dormant Warder is immune to players
+// (creature_template unit_flags) and falls dormant again when it leaves combat (its SmartAI evade row).
+class classic_spell_goaz_stone : public SpellScript
+{
+    void HandleDummy(SpellEffIndex /*effIndex*/)
+    {
+        Unit* reader = GetCaster();
+        if (!reader)
+            return;
+
+        std::list<Creature*> warders;
+        reader->GetCreatureListWithEntryInGrid(warders, NPC_GOAZ_WARDER, GOAZ_STONE_WAKE_RANGE);
+
+        Creature* warder = nullptr;
+        for (Creature* candidate : warders)
+        {
+            if (!candidate->IsAlive() || candidate->IsInCombat() || !candidate->HasUnitFlag(UNIT_FLAG_IMMUNE_TO_PC))
+                continue;
+            if (!warder || reader->GetExactDistSq(candidate) < reader->GetExactDistSq(warder))
+                warder = candidate;
+        }
+
+        if (!warder)
+            return;
+
+        warder->RemoveUnitFlag(UNIT_FLAG_IMMUNE_TO_PC);
+        if (warder->IsAIEnabled())
+            warder->AI()->AttackStart(reader);
+    }
+
+    void Register() override
+    {
+        OnEffectHitTarget += SpellEffectFn(classic_spell_goaz_stone::HandleDummy, EFFECT_0, SPELL_EFFECT_DUMMY);
+    }
+};
+
 void AddSC_classic_wetlands()
 {
     RegisterCreatureAI(classic_npc_tapoke_slim_jahn);
     RegisterCreatureAI(classic_npc_mikhail);
+    RegisterSpellScript(classic_spell_goaz_stone);
 }

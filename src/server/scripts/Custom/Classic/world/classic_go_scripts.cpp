@@ -553,7 +553,8 @@ class classic_spell_plainsrunning : public AuraScript
             return;
         }
 
-        if (!target->isMoving())
+        // On a flight path the gryphon moves, not the player: counts as standing still (Discord 12-19: it built up in flight).
+        if (!target->isMoving() || target->IsInFlight())
         {
             _movingSeconds = 0;
             RemoveStacks(target, 1);

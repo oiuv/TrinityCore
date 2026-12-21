@@ -1,0 +1,22 @@
+-- Item and ItemSparse rows for three live epics with no known boss yet (278924 Mooncrusher Handguards ilvl 72, 278951 Darklash
+-- Girdle ilvl 72, 278985 Felbrand ilvl 70), as the live hotfix cache (raidbots mirror, 17 Dec 2026 01:18 UTC, client 71427) sends
+-- them. Best-guess loot in world 2026_12_16_86. hotfix_data 2135150-2135155 (file clears 2135150-2135199). Safe to run again.
+DELETE FROM `item` WHERE `ID` IN (278924,278951,278985);
+INSERT INTO `item` (`ID`,`ClassID`,`SubclassID`,`Material`,`InventoryType`,`SheatheType`,`ItemPetFoodID`,`SoundOverrideSubclassID`,`IconFileDataID`,`ItemGroupSoundsID`,`ContentTuningID`,`ModifiedCraftingReagentItemID`,`Unknown1200`,`CraftingQualityID`,`ItemSquishEraID`,`RecraftReagentCountPercentage`,`OrderSource`,`VerifiedBuild`) VALUES
+(278924,4,2,8,10,0,0,-1,132942,7,0,0,0,0,0,0,0,71427),
+(278951,4,3,5,6,0,0,-1,132505,10,0,0,0,0,0,0,0,71427),
+(278985,2,7,1,21,3,0,-1,0,8,0,0,0,0,0,0,0,71427);
+DELETE FROM `item_sparse` WHERE `ID` IN (278924,278951,278985);
+INSERT INTO `item_sparse` (`ID`,`Description`,`Display3`,`Display2`,`Display1`,`Display`,`ExpansionID`,`DmgVariance`,`LimitCategory`,`DurationInInventory`,`QualityModifier`,`BagFamily`,`StartQuestID`,`LanguageID`,`ItemRange`,`StatPercentageOfSocket1`,`StatPercentageOfSocket2`,`StatPercentageOfSocket3`,`StatPercentageOfSocket4`,`StatPercentageOfSocket5`,`StatPercentageOfSocket6`,`StatPercentageOfSocket7`,`StatPercentageOfSocket8`,`StatPercentageOfSocket9`,`StatPercentageOfSocket10`,`StatPercentEditor1`,`StatPercentEditor2`,`StatPercentEditor3`,`StatPercentEditor4`,`StatPercentEditor5`,`StatPercentEditor6`,`StatPercentEditor7`,`StatPercentEditor8`,`StatPercentEditor9`,`StatPercentEditor10`,`StatModifierBonusStat1`,`StatModifierBonusStat2`,`StatModifierBonusStat3`,`StatModifierBonusStat4`,`StatModifierBonusStat5`,`StatModifierBonusStat6`,`StatModifierBonusStat7`,`StatModifierBonusStat8`,`StatModifierBonusStat9`,`StatModifierBonusStat10`,`Stackable`,`MaxCount`,`MinReputation`,`RequiredAbility`,`AllowableRace1`,`AllowableRace2`,`SellPrice`,`BuyPrice`,`VendorStackCount`,`PriceVariance`,`PriceRandomValue`,`Flags1`,`Flags2`,`Flags3`,`Flags4`,`Flags5`,`FactionRelated`,`ModifiedCraftingReagentItemID`,`ContentTuningID`,`PlayerLevelToItemLevelCurveID`,`ItemLevelOffsetCurveID`,`ItemLevelOffsetItemLevel`,`ItemSquishEraID`,`ItemNameDescriptionID`,`RequiredTransmogHoliday`,`RequiredHoliday`,`GemProperties`,`SocketMatchEnchantmentId`,`TotemCategoryID`,`InstanceBound`,`ZoneBound1`,`ZoneBound2`,`ItemSet`,`LockID`,`PageID`,`ItemDelay`,`MinFactionID`,`RequiredSkillRank`,`RequiredSkill`,`ItemLevel`,`AllowableClass`,`ArtifactID`,`SpellWeight`,`SpellWeightCategory`,`SocketType1`,`SocketType2`,`SocketType3`,`SheatheType`,`Material`,`PageMaterialID`,`Bonding`,`DamageDamageType`,`ContainerSlots`,`RequiredPVPMedal`,`RequiredPVPRank`,`RequiredLevel`,`InventoryType`,`OverallQualityID`,`AmmunitionType`,`VerifiedBuild`) VALUES
+(278924,'','','','','Mooncrusher Handguards',0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,5833,4444,15789,2105,2777,0,0,0,0,0,7,4,50,12,37,-1,-1,-1,-1,-1,1,0,0,0,-1,-1,11371,56859,1,1,1.0366,0,1073741828,0,32,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,72,-1,0,0,0,0,0,0,0,8,0,1,0,0,0,0,60,10,4,0,71427),
+(278951,'','','','','Darklash Girdle',0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3947,5833,3888,3684,0,0,0,0,0,0,7,3,5,32,-1,-1,-1,-1,-1,-1,1,0,0,0,-1,-1,14933,74669,1,1,0.9886,0,1073741828,0,32,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,72,-1,0,0,0,0,0,0,0,5,0,1,0,0,0,0,60,6,4,0,71427),
+(278985,'','','','','Felbrand',0,0.6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,8571,0,-4761,6666,0,0,0,0,0,0,36,-1,6,32,-1,-1,-1,-1,-1,-1,1,0,0,0,-1,-1,28042,140214,1,1,0.9663,0,1073741824,0,32,1280,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2400,0,0,0,70,-1,0,0,0,0,0,0,3,1,0,1,0,0,0,0,60,21,4,0,71427);
+DELETE FROM `hotfix_data` WHERE `Id` BETWEEN 2135150 AND 2135199;
+DELETE FROM `hotfix_data` WHERE (`TableHash`,`RecordId`) IN ((1344507586,278924),(1344507586,278951),(1344507586,278985),(2442913102,278924),(2442913102,278951),(2442913102,278985));
+INSERT INTO `hotfix_data` (`Id`,`UniqueId`,`TableHash`,`RecordId`,`Status`,`VerifiedBuild`) VALUES
+(2135150,1397855150,1344507586,278924,1,71427),
+(2135151,1397855151,1344507586,278951,1,71427),
+(2135152,1397855152,1344507586,278985,1,71427),
+(2135153,1397855153,2442913102,278924,1,71427),
+(2135154,1397855154,2442913102,278951,1,71427),
+(2135155,1397855155,2442913102,278985,1,71427);

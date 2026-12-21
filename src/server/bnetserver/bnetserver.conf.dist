@@ -316,6 +316,20 @@ LoginDatabase.WorkerThreads = 1
 LoginDatabase.SynchThreads  = 1
 
 #
+#    Database.ConnectTimeout
+#        Description: Time (in seconds) a connection attempt to MySQL may take before it fails.
+#        Default:     5 - (0 - The MySQL library's default)
+
+Database.ConnectTimeout = 5
+
+#
+#    Database.OutageTime
+#        Description: Time (in seconds) a lost connection keeps trying to reconnect before the server stops.
+#        Default:     300
+
+Database.OutageTime = 300
+
+#
 ###################################################################################################
 
 ###################################################################################################

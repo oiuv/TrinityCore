@@ -19,6 +19,8 @@
 // Quest support: 1783 (Narm Faulk wakes up when healed with Symbol of Life)
 
 #include "ScriptMgr.h"
+#include "Player.h"
+#include "QuestDef.h"
 #include "ScriptedCreature.h"
 #include "SpellInfo.h"
 #include "classic_script_text.h"
@@ -30,7 +32,9 @@
 enum NarmFaulk
 {
     SAY_NARM_HEAL           = 2281,
-    SPELL_SYMBOL_OF_LIFE    = 8593
+    SAY_NARM_GOOD_LUCK      = 2351,
+    SPELL_SYMBOL_OF_LIFE    = 8593,
+    QUEST_TOME_OF_DIVINITY  = 1784
 };
 
 struct classic_npc_narm_faulk : public ScriptedAI
@@ -65,6 +69,13 @@ struct classic_npc_narm_faulk : public ScriptedAI
             ClassicScriptText(SAY_NARM_HEAL, me, caster ? caster->ToUnit() : nullptr);
             _spellHit = true;
         }
+    }
+
+    // VMaNGOS quest_start_scripts 1784
+    void OnQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (quest->GetQuestId() == QUEST_TOME_OF_DIVINITY)
+            ClassicScriptText(SAY_NARM_GOOD_LUCK, me, player);
     }
 
 private:

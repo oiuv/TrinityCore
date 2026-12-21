@@ -946,7 +946,8 @@ void SmartAI::UpdatePath(uint32 diff)
     else if (_waypointPathEnded) // end path
     {
         _waypointPathEnded = false;
-        StopPath();
+        // keep the despawn time given when the path was started (SMART_ACTION_WP_START): StopPath() with no time would clear it
+        StopPath(_despawnTime);
         return;
     }
 

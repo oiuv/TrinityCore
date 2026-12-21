@@ -1,0 +1,22 @@
+-- Item and ItemSparse rows for three live epics with no known boss yet (278613 Pit Lord Pauldrons, 278655 Felclaw Gauntlets,
+-- 278956 Doomseer Breastplate, all ilvl 72), as the live hotfix cache (raidbots mirror, 17 Dec 2026 06:2x UTC, client 71427) sends
+-- them. Best-guess loot in world 2026_12_16_87. hotfix_data 2135300-2135305 (file clears 2135300-2135349). Safe to run again.
+DELETE FROM `item` WHERE `ID` IN (278613,278655,278956);
+INSERT INTO `item` (`ID`,`ClassID`,`SubclassID`,`Material`,`InventoryType`,`SheatheType`,`ItemPetFoodID`,`SoundOverrideSubclassID`,`IconFileDataID`,`ItemGroupSoundsID`,`ContentTuningID`,`ModifiedCraftingReagentItemID`,`Unknown1200`,`CraftingQualityID`,`ItemSquishEraID`,`RecraftReagentCountPercentage`,`OrderSource`,`VerifiedBuild`) VALUES
+(278613,4,4,6,3,0,0,-1,135051,11,0,0,0,0,0,0,0,71427),
+(278655,4,3,5,10,0,0,-1,132946,10,0,0,0,0,0,0,0,71427),
+(278956,4,4,6,5,0,0,-1,132743,11,0,0,0,0,0,0,0,71427);
+DELETE FROM `item_sparse` WHERE `ID` IN (278613,278655,278956);
+INSERT INTO `item_sparse` (`ID`,`Description`,`Display3`,`Display2`,`Display1`,`Display`,`ExpansionID`,`DmgVariance`,`LimitCategory`,`DurationInInventory`,`QualityModifier`,`BagFamily`,`StartQuestID`,`LanguageID`,`ItemRange`,`StatPercentageOfSocket1`,`StatPercentageOfSocket2`,`StatPercentageOfSocket3`,`StatPercentageOfSocket4`,`StatPercentageOfSocket5`,`StatPercentageOfSocket6`,`StatPercentageOfSocket7`,`StatPercentageOfSocket8`,`StatPercentageOfSocket9`,`StatPercentageOfSocket10`,`StatPercentEditor1`,`StatPercentEditor2`,`StatPercentEditor3`,`StatPercentEditor4`,`StatPercentEditor5`,`StatPercentEditor6`,`StatPercentEditor7`,`StatPercentEditor8`,`StatPercentEditor9`,`StatPercentEditor10`,`StatModifierBonusStat1`,`StatModifierBonusStat2`,`StatModifierBonusStat3`,`StatModifierBonusStat4`,`StatModifierBonusStat5`,`StatModifierBonusStat6`,`StatModifierBonusStat7`,`StatModifierBonusStat8`,`StatModifierBonusStat9`,`StatModifierBonusStat10`,`Stackable`,`MaxCount`,`MinReputation`,`RequiredAbility`,`AllowableRace1`,`AllowableRace2`,`SellPrice`,`BuyPrice`,`VendorStackCount`,`PriceVariance`,`PriceRandomValue`,`Flags1`,`Flags2`,`Flags3`,`Flags4`,`Flags5`,`FactionRelated`,`ModifiedCraftingReagentItemID`,`ContentTuningID`,`PlayerLevelToItemLevelCurveID`,`ItemLevelOffsetCurveID`,`ItemLevelOffsetItemLevel`,`ItemSquishEraID`,`ItemNameDescriptionID`,`RequiredTransmogHoliday`,`RequiredHoliday`,`GemProperties`,`SocketMatchEnchantmentId`,`TotemCategoryID`,`InstanceBound`,`ZoneBound1`,`ZoneBound2`,`ItemSet`,`LockID`,`PageID`,`ItemDelay`,`MinFactionID`,`RequiredSkillRank`,`RequiredSkill`,`ItemLevel`,`AllowableClass`,`ArtifactID`,`SpellWeight`,`SpellWeightCategory`,`SocketType1`,`SocketType2`,`SocketType3`,`SheatheType`,`Material`,`PageMaterialID`,`Bonding`,`DamageDamageType`,`ContainerSlots`,`RequiredPVPMedal`,`RequiredPVPRank`,`RequiredLevel`,`InventoryType`,`OverallQualityID`,`AmmunitionType`,`VerifiedBuild`) VALUES
+(278613,'','','','','Pit Lord Pauldrons',0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4166,5833,2105,4166,0,0,0,0,0,0,7,4,12,37,-1,-1,-1,-1,-1,-1,1,0,0,0,-1,-1,16367,81837,1,1,0.9922,0,1073741828,0,32,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,72,-1,0,0,0,0,0,0,0,6,0,1,0,0,0,0,60,3,4,0,71427),
+(278655,'','','','','Felclaw Gauntlets',0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,5833,3888,3611,11842,0,0,0,0,0,0,3,7,5,125,-1,-1,-1,-1,-1,-1,1,0,0,0,-1,-1,14922,74613,1,1,1.0258,0,1073741824,0,32,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,72,-1,0,0,0,0,0,0,0,5,0,1,0,0,0,0,60,10,4,0,71427),
+(278956,'','','','','Doomseer Breastplate',0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2600,5744,11799,4000,2800,0,0,0,0,0,7,6,41,42,32,-1,-1,-1,-1,-1,1,0,0,0,-1,-1,22519,112596,1,1,1.0069,0,1073741828,0,32,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,72,-1,0,0,0,0,0,0,0,6,0,1,0,0,0,0,60,5,4,0,71427);
+DELETE FROM `hotfix_data` WHERE `Id` BETWEEN 2135300 AND 2135349;
+DELETE FROM `hotfix_data` WHERE (`TableHash`,`RecordId`) IN ((1344507586,278613),(1344507586,278655),(1344507586,278956),(2442913102,278613),(2442913102,278655),(2442913102,278956));
+INSERT INTO `hotfix_data` (`Id`,`UniqueId`,`TableHash`,`RecordId`,`Status`,`VerifiedBuild`) VALUES
+(2135300,1397855300,1344507586,278613,1,71427),
+(2135301,1397855301,1344507586,278655,1,71427),
+(2135302,1397855302,1344507586,278956,1,71427),
+(2135303,1397855303,2442913102,278613,1,71427),
+(2135304,1397855304,2442913102,278655,1,71427),
+(2135305,1397855305,2442913102,278956,1,71427);

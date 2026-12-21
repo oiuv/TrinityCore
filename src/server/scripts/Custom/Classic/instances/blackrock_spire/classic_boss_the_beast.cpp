@@ -32,7 +32,8 @@ namespace
         SPELL_TERRIFYINGROAR   = 14100,
         SPELL_BERSERKER_CHARGE = 16636,
         SPELL_FIREBALL         = 16788,
-        SPELL_FIREBLAST        = 14144,
+        SPELL_FIREBLAST        = 16144,     // live id (EG Link: 4.8 a kill)
+        SPELL_IMMOLATE         = 15570,     // live (EG Link: 5.0 a kill, timer INFERRED)
         SPELL_SUMMON_FINKLE    = 16710
     };
 }
@@ -51,6 +52,7 @@ struct classic_boss_the_beast : public ScriptedAI
         _berserkerChargeTimer = 0;
         _fireballTimer       = 10000;
         _fireBlastTimer      = urand(8000, 11000);
+        _immolateTimer       = 6000;
     }
 
     void Reset() override
@@ -101,6 +103,17 @@ struct classic_boss_the_beast : public ScriptedAI
         else
             _berserkerChargeTimer -= diff;
 
+        if (_immolateTimer < diff)
+        {
+            if (Unit* target = SelectTarget(SelectTargetMethod::Random, 0))
+            {
+                if (DoCast(target, SPELL_IMMOLATE) == SPELL_CAST_OK)
+                    _immolateTimer = urand(10000, 12000);
+            }
+        }
+        else
+            _immolateTimer -= diff;
+
         if (_fireballTimer < diff)
         {
             if (Unit* target = SelectTarget(SelectTargetMethod::Random, 1))
@@ -130,6 +143,7 @@ private:
     uint32 _berserkerChargeTimer;
     uint32 _fireballTimer;
     uint32 _fireBlastTimer;
+    uint32 _immolateTimer;
 };
 
 void AddSC_classic_boss_the_beast()

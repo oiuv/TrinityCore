@@ -129,11 +129,21 @@ redistributing. Source files of the module do not carry per-file headers; this n
   `Session/RemotePrep.*`, `Session/RemoteSupply.*`, `Api/Remote*`, `src/server/game/Spells/ClassicCampPlacements.h`, the
   `tests/game/ClassicRemote*` tests and `src/modules/PlayerbotV2/REMOTE.md`). Contributed with permission and taken as given, with
   Oxide as the commits' author; licensed GPL-2.0-or-later like the rest of the module.
-- TortoiseBotsForeverManager v1.0.4 by Sagiroth (`src/modules/PlayerbotV2/Addon/TortoiseBotsForeverManager`), MIT, taken as
+- TortoiseBotsForeverManager v1.2.0 by Sagiroth (`src/modules/PlayerbotV2/Addon/TortoiseBotsForeverManager`), MIT, taken as
   given; its LICENSE and NOTICE are in the folder.
-- Raid boss loot in `sql/custom/world/2026_12_14_86_world_forever_raid_loot_wowsims_bosses.sql` and `2026_12_14_88_world_forever_raid_loot_wowsims_hyjal_1216.sql`: which boss drops which item, from
+- Raid boss loot in `sql/custom/world/2026_12_14_86_world_forever_raid_loot_wowsims_bosses.sql` and `2026_12_14_88_world_forever_raid_loot_wowsims_hyjal_1216.sql`, `2026_12_16_88_world_forever_raid_loot_wowsims_1217.sql`, `2026_12_16_89_world_forever_raid_loot_wowsims_1218.sql`, `2026_12_19_83_world_forever_barrow_umbrinoth_loot_wowsims.sql`, `2026_12_19_84_world_forever_barrow_sonya_cache_of_the_warden.sql`, `2026_12_19_85_world_forever_barrow_cache_of_the_warden_chest.sql`, `2026_12_18_82_world_forever_hyjal_valdrus_loot_wowsims_1218.sql`, `2026_12_18_83_world_forever_hyjal_valdrus_crown_on_list.sql`, `2026_12_18_89_world_forever_hyjal_council_loot_wowsims_1220.sql`: which boss drops which item, from
   [wowsims/forever](https://github.com/wowsims/forever) (`tools/database/overrides/raid_boss_drops.go`), MIT licence, copyright the
   wowsims contributors. Only the boss and item ids were taken.
+- Hyjal Summit melee in `sql/custom/world/2026_12_18_86_world_forever_hyjal_summit_melee_before_armor.sql` and `2026_12_18_87_world_forever_hyjal_summit_exact_melee_ground_fix.sql`: boss swing medians
+  and the finding that logged creature swings are before armor, from [wowsims/forever](https://github.com/wowsims/forever)
+  (`docs/evidence/EV-0287` and `EV-0294`), MIT licence, copyright the wowsims contributors. Only the numbers were taken.
+- Barrow Deeps melee in `sql/custom/world/2026_12_19_86_world_forever_barrow_melee_before_armor.sql`: that EG Link and Warcraft Logs
+  melee is before armor, the x 1.10 full-attack-power step and Umbrinoth's swing are from [wowsims/forever](https://github.com/wowsims/forever)
+  (`docs/evidence/EV-0287`, `EV-0294`, `EV-0317`), MIT licence, copyright the wowsims contributors. Only the facts were taken.
+- Umbrinoth's creature id and spell timings in `sql/custom/world/2026_12_19_80_world_forever_barrow_umbrinoth_live.sql`,
+  `2026_12_19_81_world_forever_barrow_umbrinoth_slash_mark_fix.sql` and the Umbrinoth spell scripts in `classic_instance_forever_raids.cpp`: from
+  [wowsims/forever](https://github.com/wowsims/forever) (`docs/evidence/EV-0317-umbrinoth-tank-encounter.md`), MIT licence,
+  copyright the wowsims contributors. Only the ids and timings were taken.
 - Raid item levels and stat lines of build 71427 in `sql/custom/hotfixes/2026_12_13_84_hotfixes_forever_raid_items_71427_ilvl.sql`: from
   [wowsims/forever](https://github.com/wowsims/forever) (`assets/database/db.json`), MIT licence, copyright the wowsims contributors.
 - Forever Combat Nameplates (`src/modules/PlayerbotV2/Addon/ForeverCombatNameplates` and the combat nameplate filter in `Player.cpp`,
@@ -151,6 +161,11 @@ redistributing. Source files of the module do not carry per-file headers; this n
   [Efficient Games](https://efficient.games) (https://github.com/JIVESCORP/eg-link-output-wowf), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), picked and converted to our tables. Quest givers, turn-ins, classes
   and previous quests in `_71_` also from [NorgannonDB](https://github.com/zmarotrix/NorgannonDB) by zmarotrix (GPL-3.0).
+- Hyjal Summit trash and boss data in `sql/custom/world/2026_12_17_80_world_forever_hyjal_summit_trash.sql` and
+  `2026_12_17_81_world_forever_hyjal_summit_best_guess_fights.sql` (creature names, displays, health and difficulty values, melee
+  hits, casts and the spots where players fought them): data from [Efficient Games](https://efficient.games)
+  (https://github.com/JIVESCORP/eg-link-output-wowf), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Changed: picked, converted to our tables, and mixed with our own best-guess placements and timers.
 - Raid boss creature ids and boss loot lists for Hyjal Summit and The Barrow Deeps in
   `sql/custom/world/2026_12_10_96_world_forever_early_raids_loot_forever_db.sql` and `2026_12_10_97_world_forever_early_raids_live_boss_ids.sql`:
   Data from [ForeverDB.net](https://github.com/foreverfraddons/forever-db) (forever-db, GPL-3.0), facts only (which creature id

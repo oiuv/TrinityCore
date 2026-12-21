@@ -28,8 +28,9 @@ namespace
 {
     enum ClassicHalyconData : uint32
     {
-        SPELL_CROWDPUMMEL       = 10887,
-        SPELL_MIGHTYBLOW        = 14099,
+        // live (EG Link combat logs, 8 kills): Thrash 3.8 and Rend 2.8 a kill; no Crowd Pummel or Mighty Blow. Timers INFERRED.
+        SPELL_THRASH            = 3391,
+        SPELL_REND              = 13738,
 
         NPC_GIZRUL_THE_SLAVENER = 10268
     };
@@ -45,8 +46,8 @@ struct classic_boss_halycon : public ScriptedAI
 
     void Initialize()
     {
-        _crowdPummelTimer = 8000;
-        _mightyBlowTimer = 14000;
+        _thrashTimer = 5000;
+        _rendTimer = 3000;
     }
 
     void Reset() override
@@ -59,21 +60,21 @@ struct classic_boss_halycon : public ScriptedAI
         if (!UpdateVictim())
             return;
 
-        if (_crowdPummelTimer < diff)
+        if (_thrashTimer < diff)
         {
-            DoCastVictim(SPELL_CROWDPUMMEL);
-            _crowdPummelTimer = 14000;
+            DoCastSelf(SPELL_THRASH);
+            _thrashTimer = urand(8000, 12000);
         }
         else
-            _crowdPummelTimer -= diff;
+            _thrashTimer -= diff;
 
-        if (_mightyBlowTimer < diff)
+        if (_rendTimer < diff)
         {
-            DoCastVictim(SPELL_MIGHTYBLOW);
-            _mightyBlowTimer = 10000;
+            DoCastVictim(SPELL_REND);
+            _rendTimer = urand(10000, 15000);
         }
         else
-            _mightyBlowTimer -= diff;
+            _rendTimer -= diff;
     }
 
     void JustDied(Unit* /*killer*/) override
@@ -92,8 +93,8 @@ struct classic_boss_halycon : public ScriptedAI
     }
 
 private:
-    uint32 _crowdPummelTimer;
-    uint32 _mightyBlowTimer;
+    uint32 _thrashTimer;
+    uint32 _rendTimer;
     bool _summoned;
 };
 

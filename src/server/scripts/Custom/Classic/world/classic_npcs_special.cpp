@@ -878,6 +878,7 @@ enum ConfrontLorthuna
     EVENT_SPIRE_RIFT,
     EVENT_SPIRE_GUARDS,
     EVENT_SPIRE_BLAST,
+    EVENT_SPIRE_HOLD,
     EVENT_SPIRE_ROHASH_LEAVES,
     EVENT_SPIRE_PORTAL,
     EVENT_SPIRE_LEAVE,
@@ -1107,14 +1108,56 @@ struct classic_npc_ayessa_spire : public ScriptedAI
                     for (Position const& pos : SpireFirstStorms)
                         if (Creature* storm = me->SummonCreature(NPC_MALEVOLENT_STORM, pos, TEMPSUMMON_TIMED_OR_DEAD_DESPAWN, 120s))
                             attackers.push_back(storm);
-                    for (Creature* attacker : attackers)
+                    // Rohash sends them at Ayessa's shamans and mages, who meet them ("summons wind elementals to fight for him");
+                    // each one opens on its own ally and the party joins in. A player is the target only when no ally stands.
+                    std::vector<Creature*> allies;
+                    ForAllies([&allies](Creature* ally) { if (ally->IsAlive()) allies.push_back(ally); });
+                    for (size_t i = 0; i < attackers.size(); ++i)
                     {
+                        Creature* attacker = attackers[i];
                         attacker->CastSpell(attacker, SPELL_STORM_ARRIVAL, true);
-                        if (Player* player = attacker->SelectNearestPlayer(60.0f))
+                        if (!allies.empty())
+                        {
+                            Creature* ally = allies[i % allies.size()];
+                            attacker->GetThreatManager().AddThreat(ally, 100.0f, nullptr, true, true);
+                            attacker->AI()->AttackStart(ally);
+                            ally->AI()->AttackStart(attacker);
+                        }
+                        else if (Player* player = attacker->SelectNearestPlayer(60.0f))
                             attacker->AI()->AttackStart(player);
                     }
-                    if (!attackers.empty())
-                        ForAllies([&attackers](Creature* ally) { ally->AI()->AttackStart(attackers.front()); });
+                    _events.ScheduleEvent(EVENT_SPIRE_HOLD, 1s);
+                    break;
+                }
+                case EVENT_SPIRE_HOLD:
+                {
+                    // The Baron and his storms fight Ayessa's people until Muln and Ansirem end it (EVENT_SPIRE_BLAST). When the ally
+                    // one of them fought falls, or it turns on a player, it goes for the next ally standing (then Elaadrin, then Ayessa,
+                    // who cannot die here), so the party fights beside the allies and is not left alone with an elite storm.
+                    std::vector<Creature*> defenders;
+                    ForAllies([&defenders](Creature* ally) { if (ally->IsAlive()) defenders.push_back(ally); });
+                    if (Creature* elaadrin = me->FindNearestCreature(NPC_SPIRE_ELAADRIN, 60.0f))
+                        defenders.push_back(elaadrin);
+                    defenders.push_back(me);
+                    size_t next = 0;
+                    for (ObjectGuid const& guid : _summons)
+                    {
+                        Creature* attacker = ObjectAccessor::GetCreature(*me, guid);
+                        if (!attacker || !attacker->IsAlive() || attacker->HasReactState(REACT_PASSIVE)
+                            || (attacker->GetEntry() != NPC_MALEVOLENT_STORM && attacker->GetEntry() != NPC_BARON_ANVILLAXX))
+                            continue;
+                        Unit* victim = attacker->GetVictim();
+                        if (victim && victim->IsAlive() && victim->GetTypeId() == TYPEID_UNIT)
+                            continue;
+                        Creature* defender = defenders[next++ % defenders.size()];
+                        if (victim && victim->GetTypeId() == TYPEID_PLAYER)
+                            attacker->GetThreatManager().ResetThreat(victim);
+                        attacker->GetThreatManager().AddThreat(defender, 1000.0f, nullptr, true, true);
+                        attacker->AI()->AttackStart(defender);
+                        if (defender != me && !defender->IsInCombat())
+                            defender->AI()->AttackStart(attacker);
+                    }
+                    _events.Repeat(1s);
                     break;
                 }
                 case EVENT_SPIRE_STORMS:
@@ -1136,6 +1179,7 @@ struct classic_npc_ayessa_spire : public ScriptedAI
                     me->SummonCreature(NPC_KIRIN_TOR_MAGE, SpireKirinTorMagePos, TEMPSUMMON_TIMED_DESPAWN, 74s);
                     break;
                 case EVENT_SPIRE_BLAST:
+                    _events.CancelEvent(EVENT_SPIRE_HOLD);
                     // Muln holds the storms and Ansirem blasts them (1269433 / 1269457 on the official beta)
                     for (ObjectGuid const& guid : _summons)
                         if (Creature* summon = ObjectAccessor::GetCreature(*me, guid))

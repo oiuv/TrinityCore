@@ -126,6 +126,23 @@ Errors come back as `{"ok":false,"error":"<code>"}` with a fitting HTTP status. 
 
 Set `RegisterPanel.WebRoot` to a folder. Any of `index.html`, `panel.css`, `panel.js`, `i18n.js`, `favicon.svg` found there replaces the built-in copy, and the rest stays built-in. The join script is always the built-in one. Keep in mind the Content-Security-Policy: no inline scripts or styles, and no external hosts. A background of your own goes there too: `background.mp4`, `background.webm`, `background.webp` or `background.jpg` (the first one found, checked at start and on `.reload config`) fills the page behind the forms, a video plays muted in a loop; without one the page shows its built-in glow. The panel sends the file whole (no range requests), so keep a video small (about 15 MB) or older Safari may not play it. Likewise `logo.svg`, `logo.webp` or `logo.png` there replaces the built-in crest above the forms (use art you have the rights to).
 
+### Hourly backgrounds
+
+With `RegisterPanel.Background.Hourly = 1` (default), install `backgrounds/<scene>/background.mp4` and `backgrounds/<scene>/background.jpg` under `RegisterPanel.WebRoot`. These files stay outside the binary. The server discovers the listed files on startup and config reload. Refresh open pages after changing the installed set. Use the updated embedded panel.js and panel.css or update any overrides.
+
+| Scene folder | Browser local hours |
+| --- | --- |
+| darkportal | 00, 03, 22 |
+| undercity | 01, 04, 21 |
+| darnassus | 02, 19, 23 |
+| ironforge | 05, 07, 17 |
+| thunderbluff | 06, 10, 15 |
+| stormwind | 08, 11, 13 |
+| valanaar | 09, 12, 14 |
+| orgrimmar | 16, 18, 20 |
+
+The page selects only the current scene and updates on the hour and when a hidden tab returns. The matching JPG serves as the video poster and as a still for reduced motion or playback errors. Missing scenes and disabled rotation fall back to the single background in WebRoot or the default page background. No page reload or account request is needed for the hourly switch.
+
 ## Tests
 
 `tests/game/RegisterPanelRules.cpp` (tag `[RegisterPanel]`) covers name and password rules, login normalization, recovery codes (with a reference value computed outside C++), proof of work, one-time challenges, the sliding-window limiter, form/URL/JSON helpers and join code checking. It is compiled only in a build with `BUILD_REGISTER_PANEL=1`.

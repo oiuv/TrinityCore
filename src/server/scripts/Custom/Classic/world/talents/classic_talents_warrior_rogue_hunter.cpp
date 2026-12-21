@@ -176,11 +176,16 @@ class classic_spell_warr_stance_rage : public AuraScript
     }
 };
 
-// 12317 - Enrage (talent): "Gives you a 30% chance to deal $m1% increased Physical damage for 12 sec after being the victim of any
-// damaging attack." The 30% is the talent proc chance (client data); the buff is the vanilla Enrage 12880 (physical damage done) with the
-// rank amount.
+// 12317 - Enrage (talent): "Gives you a $m2% chance to deal $m1% increased Physical damage after being the victim of any damaging attack, and a
+// $h% chance to deal $m3% increased Physical damage after being the victim of a Critical Strike. Lasts $12880d." WoW Forever hotfix of 15 Dec
+// 2026: 30% for 2/4/6/8/10% on any hit, 100% for 5/10/15/20/25% on a critical strike, and "Enrage from being critically struck is only
+// overwritten by the weaker Enrage if the remaining duration is less than 3 seconds". Live push 114967 moved the 30% from the talent's
+// proc chance (now 100) into effect 1; the script still cast the buff on every damaging hit. Effect 0 is the any-hit amount, effect 2 the
+// critical one (rank curves 129640 / 129641; without them 2.5 times effect 0, live's ratio at every rank). The buff is the vanilla Enrage 12880.
 class classic_spell_warr_enrage_talent : public AuraScript
 {
+    static constexpr int32 KEEP_STRONGER_MS = 3 * IN_MILLISECONDS;
+
     bool Validate(SpellInfo const* /*spellInfo*/) override
     {
         return ValidateSpellInfo({ SPELL_WARRIOR_ENRAGE_BUFF });
@@ -196,14 +201,33 @@ class classic_spell_warr_enrage_talent : public AuraScript
     {
         PreventDefaultAction();
 
-        AuraEffect const* talent = GetEffect(EFFECT_0);
-        if (!talent || talent->GetAmountAsInt() <= 0)
+        AuraEffect const* anyHit = GetEffect(EFFECT_0);
+        if (!anyHit || anyHit->GetAmountAsInt() <= 0)
             return;
 
+        int32 amount = 0;
+        if (eventInfo.GetHitMask() & PROC_HIT_CRITICAL)
+        {
+            AuraEffect const* critical = GetEffect(EFFECT_2);
+            amount = critical && critical->GetAmountAsInt() > 0 ? critical->GetAmountAsInt() : anyHit->GetAmountAsInt() * 5 / 2;
+        }
+        else
+        {
+            AuraEffect const* chance = GetEffect(EFFECT_1);
+            if (!roll_chance(chance && chance->GetAmountAsInt() > 0 ? chance->GetAmountAsInt() : 30))
+                return;
+            amount = anyHit->GetAmountAsInt();
+        }
+
         Unit* warrior = GetTarget();
-        warrior->CastSpell(warrior, SPELL_WARRIOR_ENRAGE_BUFF, CastSpellExtraArgs(talent)
+        if (Aura const* current = warrior->GetAura(SPELL_WARRIOR_ENRAGE_BUFF))
+            if (AuraEffect const* currentEffect = current->GetEffect(EFFECT_0))
+                if (currentEffect->GetAmountAsInt() > amount && current->GetDuration() >= KEEP_STRONGER_MS)
+                    return;
+
+        warrior->CastSpell(warrior, SPELL_WARRIOR_ENRAGE_BUFF, CastSpellExtraArgs(anyHit)
             .SetTriggeringSpell(eventInfo.GetProcSpell())
-            .AddSpellBP0(talent->GetAmount()));
+            .AddSpellBP0(amount));
     }
 
     void Register() override
@@ -406,7 +430,7 @@ class classic_spell_warr_flurry_buff : public AuraScript
 
 // 12322 - Unbridled Wrath (talent): "Gives you a $m1% chance to generate an additional Rage point when you deal melee damage with a weapon."
 // The client talent triggers 12964 (one rage) with the spell's own 100% proc chance; the rank (aura amount) is the chance.
-// WoW Forever: only white swings (Windfury Totem's strike is an extra white swing here), Heroic Strike and each target a Cleave lands on
+// WoW Forever: only white swings, Windfury Totem's strike (8516, 10608, 10610), Heroic Strike and each target a Cleave lands on
 // roll it (hotfix of 16 Nov: "now activates from Cleave and Heroic Strike"; wowsims/forever, MIT, docs/evidence EV-0148: white swings
 // 1,241 of 2,109, Heroic Strike 248 of 402, Windfury Totem 16 of 27, Cleave 0.60 a target; Shield Slam 0 of 977, Revenge 0 of 601,
 // Thunder Clap 0 of 2,238, Retaliation, Victory Rush and Shield Bash none). The 70959 client data let only white swings through
@@ -424,7 +448,8 @@ class classic_spell_warr_unbridled_wrath : public AuraScript
     bool CheckProc(ProcEventInfo& eventInfo)
     {
         // a white swing has no spell; Heroic Strike and Cleave are the warrior's on-next-swing abilities
-        if (SpellInfo const* spellInfo = eventInfo.GetSpellInfo(); spellInfo && !spellInfo->IsNextMeleeSwingSpell())
+        if (SpellInfo const* spellInfo = eventInfo.GetSpellInfo(); spellInfo && !spellInfo->IsNextMeleeSwingSpell()
+            && spellInfo->Id != 8516 && spellInfo->Id != 10608 && spellInfo->Id != 10610)
             return false;
 
         AuraEffect const* talent = GetEffect(EFFECT_0);

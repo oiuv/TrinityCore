@@ -71,11 +71,14 @@ static DWORD OpenDataStream(TCascFile * hf, PCASC_FILE_SPAN pFileSpan, PCASC_CKE
             CASC_PATH<TCHAR> LocalPath;
             CPATH_TYPE PathType = (pCKeyEntry->Flags & CASC_CE_FILE_PATCH) ? PathTypePatch : PathTypeData;
 
-            // Fetch the file
+            // Fetch the file. One at a time: files share archives, and two threads must not download the same archive at once
+            CascLock(hs->StorageLock);
             dwErrCode = FetchCascFile(hs, PathType, pCKeyEntry->EKey, NULL, LocalPath, &ArchiveInfo);
+            CascUnlock(hs->StorageLock);
             if(dwErrCode == ERROR_SUCCESS)
             {
-                pStream = FileStream_OpenFile(LocalPath, BASE_PROVIDER_FILE | STREAM_PROVIDER_FLAT);
+                // Open with read-only access: more threads can read the same cached file at the same time
+                pStream = FileStream_OpenFile(LocalPath, STREAM_FLAG_READ_ONLY | BASE_PROVIDER_FILE | STREAM_PROVIDER_FLAT);
                 if(pStream != NULL)
                 {
                     // Initialize information about the position and size of the file in archive
@@ -108,6 +111,11 @@ static DWORD OpenDataStream(TCascFile * hf, PCASC_FILE_SPAN pFileSpan, PCASC_CKE
                     hf->bCloseFileStream = true;
                     return ERROR_SUCCESS;
                 }
+
+                // The file is there but it could not be opened. Never report success without a stream
+                dwErrCode = GetCascError();
+                if(dwErrCode == ERROR_SUCCESS)
+                    dwErrCode = ERROR_FILE_NOT_FOUND;
             }
             return dwErrCode;
         }

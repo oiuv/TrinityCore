@@ -252,6 +252,16 @@ TEST_CASE("LazyLock module: No Fear on a boss or on a mob in a dungeon; a player
     CHECK(Pick(in) == Fear);
 }
 
+TEST_CASE("LazyLock module: No Fear on an enemy immune to it (many undead); the rotation goes on", "[LazyLock]")
+{
+    Input in = Fresh();
+    in.target_close = true;
+    in.ready &= ~Bit(DeathCoil);
+    in.target_fearable = false;
+    CHECK(Pick(in) != Fear);
+    CHECK(Pick(in) == AmplifyCurse);
+}
+
 TEST_CASE("LazyLock module: A far enemy is not feared", "[LazyLock]")
 {
     Input in = Fresh();

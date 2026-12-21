@@ -34,6 +34,7 @@
 #include "GridNotifiersImpl.h"
 #include "Item.h"
 #include "ItemTemplate.h"
+#include "Log.h"
 #include "Map.h"
 #include "MapManager.h"
 #include "ObjectAccessor.h"
@@ -1594,6 +1595,7 @@ class classic_spell_pal_unsealed_wrath : public AuraScript
         uint32 const activeSealId = active->GetId();
 
         // Other seals' stored copies go off, one replay per stack
+        bool fullStackConsumed = false;
         for (uint8 kind = 0; kind < SEAL_KIND_MAX; ++kind)
         {
             if (kind == activeKind)
@@ -1604,13 +1606,29 @@ class classic_spell_pal_unsealed_wrath : public AuraScript
             uint8 const stacks = echo->GetStackAmount();
             uint32 const sealId = StoredRank(paladin, kind);
             paladin->RemoveAura(echo);
+            if (stacks >= 3)
+                fullStackConsumed = true;
             for (uint8 i = 0; i < stacks && sealId && victim->IsAlive(); ++i)
                 Replay(paladin, victim, kind, sealId);
         }
 
+        // A consumed three-stack echo plays the same special action on live, whatever the seal.
+        // SpellVisual 196473: cast kit 288274 (AnimKit 37936 = Special1H 57 at 1.25x, SoundKit 377090).
+        if (fullStackConsumed)
+            paladin->SendPlaySpellVisual(paladin, 196473, 0, 0, 0.0f, false);
+
         // Store the active seal (stacks to 3 and refreshes on its own)
         _stored[activeKind] = activeSealId;
-        paladin->CastSpell(paladin, Info(activeKind).echo, CastSpellExtraArgs(TRIGGERED_FULL_MASK));
+        uint32 const echoId = Info(activeKind).echo;
+        uint8 oldStacks = 0;
+        if (Aura const* existing = paladin->GetAura(echoId))
+            oldStacks = existing->GetStackAmount();
+        paladin->CastSpell(paladin, echoId, CastSpellExtraArgs(TRIGGERED_FULL_MASK));
+
+        // Reaching three stacks plays the shared red burst kit (model sealofblood_impact_base at attachment 19 + sound).
+        if (Aura const* echo = paladin->GetAura(echoId))
+            if (echo->GetStackAmount() >= 3 && oldStacks < 3)
+                paladin->SendPlaySpellVisualKit(288267, 0, 0);
     }
 
     void Register() override
@@ -1794,10 +1812,18 @@ class classic_spell_pri_vampiric_embrace : public AuraScript
         priest->CastSpell(priest, SPELL_VAMPIRIC_EMBRACE_HEAL, args);
     }
 
+    // Effect 1 (live push 114093) is a second dummy aura with no spell to fire: it only carries the priest's raise, which HandleProc
+    // reads. Left to the default handler it logged "does not have triggered spell" on every Shadow hit (3,397 lines on dev 12-19).
+    void HandleSelfBonusProc(AuraEffect const* /*aurEff*/, ProcEventInfo& /*eventInfo*/)
+    {
+        PreventDefaultAction();
+    }
+
     void Register() override
     {
         DoCheckProc += AuraCheckProcFn(classic_spell_pri_vampiric_embrace::CheckProc);
         OnEffectProc += AuraEffectProcFn(classic_spell_pri_vampiric_embrace::HandleProc, EFFECT_0, SPELL_AURA_DUMMY);
+        OnEffectProc += AuraEffectProcFn(classic_spell_pri_vampiric_embrace::HandleSelfBonusProc, EFFECT_1, SPELL_AURA_DUMMY);
         AfterEffectRemove += AuraEffectRemoveFn(classic_spell_pri_vampiric_embrace::HandleRemove, EFFECT_0, SPELL_AURA_DUMMY, AURA_EFFECT_HANDLE_REAL);
     }
 };
@@ -2345,8 +2371,9 @@ public:
 // Each herb may only be cultivated once." Official sniffs (2026-09-28, 2026-10-01): the spellbook spell 20552 (instant, dummy on game
 // objects within 5 yd) makes the server start 1312643 (3 sec cast) on the herb; when it completes a duplicate herb appears on the same
 // spot, created by the player: same model and loot, lock 4522 = key spell 1312650 (open lock without skill, the player does not know
-// it; Player allows lock key spells of the target). Peacebloom 1618 -> 657382, Wilted Peacebloom 656160 -> 657454; the other twins are
-// made by 2026_10_14_00_world_classic_tauren_cultivation.sql. A twin is found by model + loot.
+// it; Player allows lock key spells of the target). Live twins are in the world DB (657380 Silverleaf ... 657460 Briarthorn); herbs
+// without one get a made-up twin at 7900000 + herb (2026_12_18_41_world_forever_cultivation_live_twins.sql). A twin is found by
+// model + loot.
 namespace ClassicCultivation
 {
     static constexpr uint32 SPELL_CULTIVATE_HERB = 1312643;
@@ -2373,8 +2400,24 @@ namespace ClassicCultivation
         {
             std::unordered_map<uint64, uint32> map;
             for (auto const& [entry, goInfo] : sObjectMgr->GetGameObjectTemplates())
-                if (goInfo.type == GAMEOBJECT_TYPE_CHEST && goInfo.chest.open == LOCK_CULTIVATED_HERB)
-                    map.emplace(uint64(goInfo.displayId) << 32 | goInfo.chest.chestLoot, entry);
+            {
+                if (goInfo.type != GAMEOBJECT_TYPE_CHEST || goInfo.chest.open != LOCK_CULTIVATED_HERB)
+                    continue;
+
+                // an object GUID holds 23 bits of entry: a twin above that would reach the client as another (unknown) entry
+                if (entry > 0x7FFFFF)
+                {
+                    TC_LOG_ERROR("sql.sql", "Cultivation: gameobject_template {} (lock {}) has an entry above 8388607 and is not used", entry,
+                        LOCK_CULTIVATED_HERB);
+                    continue;
+                }
+
+                // the live twins (657380 and up) and our made-up ones (7900000 + herb) never share model and loot, but if two
+                // ever did, the lowest entry wins so the pick does not depend on the map's order
+                auto [itr, added] = map.emplace(uint64(goInfo.displayId) << 32 | goInfo.chest.chestLoot, entry);
+                if (!added && entry < itr->second)
+                    itr->second = entry;
+            }
             return map;
         }();
         if (!herb || herb->type != GAMEOBJECT_TYPE_CHEST || !IsHerbalismLock(herb->chest.open))
@@ -2439,8 +2482,11 @@ class classic_spell_tauren_cultivation : public SpellScript
 
     void HandleAfterCast()
     {
+        // 20552 and 1312643 share spell category 2578 (15 min category cooldown), and 20552 has just started it, so Cultivate
+        // must ignore that cooldown or it always fails with "not ready" (the cooldown ran, no herb grew)
         if (GameObject* herb = ClassicCultivation::FindHerb(GetCaster()))
-            GetCaster()->CastSpell(herb, ClassicCultivation::SPELL_CULTIVATE_HERB, CastSpellExtraArgs(TRIGGERED_IGNORE_GCD));
+            GetCaster()->CastSpell(herb, ClassicCultivation::SPELL_CULTIVATE_HERB,
+                CastSpellExtraArgs(TriggerCastFlags(TRIGGERED_IGNORE_GCD | TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD)));
     }
 
     void Register() override
@@ -3071,6 +3117,101 @@ protected:
     }
 };
 
+// 1248806 - Revelation (Enchant Weapon - Revelation, enchant 8217): "a chance to trigger Revelation when a non-periodic spell fails to
+// critically strike ... Revelation's chance to trigger is diminished as your critical strike chance increases." The proc aura names no
+// spell to trigger: each class has a Revelation buff of its own (one charge, +100% crit to the next spell its class mask names), so
+// nothing ever happened. Which hits roll, the level ramp and the rate are the live combat-log counts of wowsims/forever (MIT,
+// EV-0129 and EV-0149):
+// - a landed direct damage or heal hit of a magic spell rolls; melee and ranged spells (judgements, Hammer of Wrath, Arcane Shot),
+//   periodic ticks, Judgement of Light's heal and Vampiric Embrace's heal do not; nor does a spell with no SpellLevels row
+// - one roll per hit event, decided by its first target: when that hit crits the event rolls nothing
+// - the chance is scaled by clamp((SpellLevel + 32 - level) / 20, 0, 1), so low ranks at a high level roll less or nothing
+// - about 8.5% at 9.5% sheet crit; across the logs it falls about 0.265 points per crit percent. No formula is in the game files,
+//   so that line (11% less 0.265 per percent of spell crit) is INFERRED from those counts.
+// Warriors and rogues have no buff and get nothing, as in the logs.
+class classic_spell_item_revelation : public AuraScript
+{
+    static constexpr float ChanceAtNoCrit = 11.0f;
+    static constexpr float ChanceFallPerCritPct = 0.265f;
+
+    static uint32 BuffFor(uint8 playerClass)
+    {
+        switch (playerClass)
+        {
+            case CLASS_MAGE:    return 1248808;
+            case CLASS_PRIEST:  return 1323377;
+            case CLASS_WARLOCK: return 1323392;
+            case CLASS_DRUID:   return 1323400;
+            case CLASS_HUNTER:  return 1323410;
+            case CLASS_SHAMAN:  return 1323418;
+            case CLASS_PALADIN: return 1323419;
+            default:            return 0;
+        }
+    }
+
+    static bool IsSkippedHeal(uint32 spellId)
+    {
+        switch (spellId)
+        {
+            case 20267: case 20341: case 20342: case 20343: // Judgement of Light's heal
+            case 20167: case 20333: case 20334: case 20340: // Seal of Light's heal (rolls nothing since the 2026-11-24 hotfix)
+            case 15290:                                     // Vampiric Embrace's heal (2026-11-10 hotfix)
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool Validate(SpellInfo const* /*spellInfo*/) override
+    {
+        return ValidateSpellInfo({ 1248808, 1323377, 1323392, 1323400, 1323410, 1323418, 1323419 });
+    }
+
+    bool CheckProc(ProcEventInfo& eventInfo)
+    {
+        Player* player = GetTarget()->ToPlayer();
+        SpellInfo const* spellInfo = eventInfo.GetSpellInfo();
+        Spell const* spell = eventInfo.GetProcSpell();
+        if (!player || !spellInfo || !spell || !BuffFor(player->GetClass()))
+            return false;
+
+        // one roll per hit event: the later targets of the same cast roll nothing, whatever the first one did
+        if (spell->m_castId == _lastCastId)
+            return false;
+        _lastCastId = spell->m_castId;
+
+        if (eventInfo.GetHitMask() & PROC_HIT_CRITICAL)
+            return false;
+        if (spellInfo->DmgClass != SPELL_DAMAGE_CLASS_MAGIC || IsSkippedHeal(spellInfo->Id) || !spellInfo->SpellLevel)
+            return false;
+
+        DamageInfo const* damage = eventInfo.GetDamageInfo();
+        HealInfo const* heal = eventInfo.GetHealInfo();
+        if (!(damage && damage->GetDamage()) && !(heal && heal->GetHeal()))
+            return false;
+
+        float const share = std::clamp((float(spellInfo->SpellLevel) + 32.0f - float(player->GetLevel())) / 20.0f, 0.0f, 1.0f);
+        float const crit = player->m_activePlayerData->SpellCritPercentage;
+        float const chance = std::max(0.0f, ChanceAtNoCrit - ChanceFallPerCritPct * crit) * share;
+        return chance > 0.0f && roll_chance(chance);
+    }
+
+    void HandleProc(AuraEffect const* aurEff, ProcEventInfo& /*eventInfo*/)
+    {
+        PreventDefaultAction();
+        if (uint32 buff = BuffFor(GetTarget()->GetClass()))
+            GetTarget()->CastSpell(GetTarget(), buff, CastSpellExtraArgs(aurEff));
+    }
+
+    void Register() override
+    {
+        DoCheckProc += AuraCheckProcFn(classic_spell_item_revelation::CheckProc);
+        OnEffectProc += AuraEffectProcFn(classic_spell_item_revelation::HandleProc, EFFECT_0, SPELL_AURA_PROC_TRIGGER_SPELL);
+    }
+
+    ObjectGuid _lastCastId;
+};
+
 
 // 1306410 - Restore Mathystral Amulet (Mathystral Amulet Fragment 279276): "Combine 20 Mathystral Amulet Fragments into a restored
 // Mathystral Amulet." The client spell is a bare dummy with no reagent, so using a fragment did nothing and the amulet 279277, which
@@ -3184,6 +3325,7 @@ void AddSC_classic_spell_scripts()
     RegisterSpellScript(classic_spell_item_claymore_of_two_moons);
     RegisterSpellScript(classic_spell_sha_windfury_weapon);
     RegisterSpellScript(classic_spell_proc_chance_from_effect);
+    RegisterSpellScript(classic_spell_item_revelation);
     RegisterSpellScript(classic_spell_warr_gore_drinker);
     RegisterSpellScript(classic_spell_dru_not_from_shadowmeld);
     RegisterSpellScript(classic_spell_warr_gore_drinker_enrage);

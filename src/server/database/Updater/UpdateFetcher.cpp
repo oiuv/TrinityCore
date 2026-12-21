@@ -229,6 +229,23 @@ CommentOnlyEdit const CommentOnlyEdits[] =
     { "2026_11_16_71_world_local_lynessa_spawn.sql", "EEF3560C3B2DB77129EFC4B8476EA41BAACEFF38" },
     { "2026_11_16_72_world_local_rethban_objective.sql", "448B8D7E08167016D09893BF6687460BCDE19477" },
     { "2026_11_16_73_world_local_banner_of_the_fallen_objective.sql", "FABB685102FB2ADBE28A2ACEB99785D59FF7BA09" },
+    // 0.1.44: a first name taken out of the comments; these hashes are the copies dev databases applied before that.
+    { "2026_12_13_50_hotfixes_forever_live_ruru_texts_1212.sql", "041B1BE062AB6B30C48F6B929A4EC3D03D519908" },
+    { "2026_12_13_51_hotfixes_forever_live_pushes_114969_115019.sql", "3979189AAEE616000D8F7BA14720183258DFA5CE" },
+    { "2026_12_11_59_world_forever_antonio_bolero_menu.sql", "5AD28093F9E710F3BFFF9AA429763045137938F8" },
+    { "2026_12_13_44_world_forever_mokvar_tier05_unlocks.sql", "F89F0CD39562FB9317C53F8A894389E34C095556" },
+    { "2026_12_13_89_world_forever_raid_melee_live.sql", "E875984B2A68534F63C478EE67D279C00FF91056" },
+    { "2026_12_15_70_world_forever_live_sniff_fixes_1215.sql", "8BE59742233EE3D9F8EFECD8A46EFB4E29B0E4F5" },
+    { "2026_12_14_89_world_forever_raid_loot_best_guess_orphans.sql", "79C21C25A80875AD1673068E74DD28FA2085E7C3" },
+    { "2026_12_16_80_world_forever_barrow_best_guess_fights.sql", "8F7ED25ABAB646C650F2849D6007EA4FF5F9D0AB" },
+    { "2026_12_16_81_world_forever_barrow_best_guess_south_trash.sql", "52155289D03BF467E76BB650DCF94EADBA9C5AA6" },
+    { "2026_12_16_82_world_forever_barrow_best_guess_umbrinoth.sql", "6A0D8B50CD3FC95A90267B7FE471999A406E6F1D" },
+    { "2026_12_17_33_world_forever_open_world_elite_melee_level_band.sql", "07E7CCB9C4675888AF03FEF05B537BBC0DD411F4" },
+    { "2026_12_17_80_world_forever_hyjal_summit_trash.sql", "AEC02C10A9255624EF54A9BC50C42D5C9498938E" },
+    { "2026_12_17_81_world_forever_hyjal_summit_best_guess_fights.sql", "A51A29A921FE7AAAD636ED714871561B2623D435" },
+    { "2026_12_17_83_world_forever_hyjal_summit_portal_between_torches.sql", "F5243DB024E65F10D494128DDB570A011416BA6E" },
+    { "2026_12_19_40_world_classic_ruru_creature_names.sql", "913FA35221A5FF5F19167A36D77385ED02F177E1" },
+    { "2026_12_19_81_world_forever_barrow_umbrinoth_slash_mark_fix.sql", "2B707624E1AB5129E746AFD40FE97396438A0569" },
 };
 
 bool IsCommentOnlyEdit(std::string const& fileName, std::string const& storedHash)

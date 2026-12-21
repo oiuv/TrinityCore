@@ -24,37 +24,23 @@
 
 namespace
 {
+    // live (EG Link combat logs, 7 kills): Knock Away 1.7 a kill and Enrage once; none of the VMaNGOS list (War Stomp, Strike,
+    // Rend, Sunder Armor, Slow) is ever cast on live. Timers and the Enrage health INFERRED.
     enum ClassicOmokkSpells : uint32
     {
-        SPELL_WARSTOMP    = 24375,
-        SPELL_STRIKE      = 18368,
-        SPELL_REND        = 18106,
-        SPELL_SUNDERARMOR = 24317,
-        SPELL_KNOCKAWAY   = 20686,
-        SPELL_SLOW        = 22356
+        SPELL_KNOCKAWAY   = 10101,
+        SPELL_ENRAGE      = 8269
     };
 }
 
 struct classic_boss_highlord_omokk : public ScriptedAI
 {
-    classic_boss_highlord_omokk(Creature* creature) : ScriptedAI(creature)
-    {
-        Initialize();
-    }
-
-    void Initialize()
-    {
-        _warStompTimer    = 15000;
-        _strikeTimer      = 10000;
-        _rendTimer        = 14000;
-        _sunderArmorTimer = 2000;
-        _knockAwayTimer   = 18000;
-        _slowTimer        = 24000;
-    }
+    classic_boss_highlord_omokk(Creature* creature) : ScriptedAI(creature) { }
 
     void Reset() override
     {
-        Initialize();
+        _knockAwayTimer = 10000;
+        _enraged = false;
     }
 
     void UpdateAI(uint32 diff) override
@@ -62,62 +48,24 @@ struct classic_boss_highlord_omokk : public ScriptedAI
         if (!UpdateVictim())
             return;
 
-        if (_warStompTimer < diff)
+        if (!_enraged && HealthBelowPct(30))
         {
-            DoCastSelf(SPELL_WARSTOMP);
-            _warStompTimer = 14000;
+            DoCastSelf(SPELL_ENRAGE);
+            _enraged = true;
         }
-        else
-            _warStompTimer -= diff;
-
-        if (_strikeTimer < diff)
-        {
-            DoCastVictim(SPELL_STRIKE);
-            _strikeTimer = 10000;
-        }
-        else
-            _strikeTimer -= diff;
-
-        if (_rendTimer < diff)
-        {
-            DoCastVictim(SPELL_REND);
-            _rendTimer = 18000;
-        }
-        else
-            _rendTimer -= diff;
-
-        if (_sunderArmorTimer < diff)
-        {
-            DoCastVictim(SPELL_SUNDERARMOR);
-            _sunderArmorTimer = 25000;
-        }
-        else
-            _sunderArmorTimer -= diff;
 
         if (_knockAwayTimer < diff)
         {
-            DoCastSelf(SPELL_KNOCKAWAY);
-            _knockAwayTimer = 12000;
+            DoCastVictim(SPELL_KNOCKAWAY);
+            _knockAwayTimer = urand(15000, 20000);
         }
         else
             _knockAwayTimer -= diff;
-
-        if (_slowTimer < diff)
-        {
-            DoCastSelf(SPELL_SLOW);
-            _slowTimer = 18000;
-        }
-        else
-            _slowTimer -= diff;
     }
 
 private:
-    uint32 _warStompTimer;
-    uint32 _strikeTimer;
-    uint32 _rendTimer;
-    uint32 _sunderArmorTimer;
-    uint32 _knockAwayTimer;
-    uint32 _slowTimer;
+    uint32 _knockAwayTimer = 10000;
+    bool _enraged = false;
 };
 
 void AddSC_classic_boss_highlord_omokk()
